@@ -20,12 +20,12 @@ class GameplayPreferencesViewTest {
         assertFalse(store.load().graphical());
         var saved = new AtomicReference<GameSettings>();
         var settings = new SettingsView(GameSettings.DEFAULT, "", saved::set, () -> {});
-        for (int i = 0; i < 4; i++) press(settings, KeyCode.DOWN);
-        press(settings, KeyCode.RIGHT); press(settings, KeyCode.UP); press(settings, KeyCode.ENTER);
+        for (int i = 0; i < 3; i++) press(settings, KeyCode.DOWN);
+        press(settings, KeyCode.RIGHT); press(settings, KeyCode.DOWN); press(settings, KeyCode.DOWN); press(settings, KeyCode.ENTER);
         assertTrue(saved.get().graphical()); store.save(saved.get()); assertEquals(saved.get(), store.load());
         assertTrue(BattleMode.ITEM.settings(saved.get()).graphical());
         var reset = new SettingsView(saved.get(), "", store::save, () -> {});
-        press(reset, KeyCode.UP); press(reset, KeyCode.ENTER);
+        press(reset, KeyCode.UP); press(reset, KeyCode.UP); press(reset, KeyCode.ENTER);
         assertEquals(GameSettings.DEFAULT, store.load());
     }
     @Test void resetsAllSettingsAndSavesKeysWithoutLeavingKeyPage() {
@@ -33,11 +33,11 @@ class GameplayPreferencesViewTest {
                 KeyBindings.defaults().with(GameAction.HOLD, "H"));
         var saved = new AtomicReference<GameSettings>();
         var view = new SettingsView(initial, "", saved::set, () -> {});
-        press(view, KeyCode.UP); press(view, KeyCode.ENTER);
+        press(view, KeyCode.UP); press(view, KeyCode.UP); press(view, KeyCode.ENTER);
         assertEquals(GameSettings.DEFAULT, saved.get());
-        press(view, KeyCode.UP); press(view, KeyCode.UP); press(view, KeyCode.UP); press(view, KeyCode.ENTER);
+        press(view, KeyCode.UP); press(view, KeyCode.UP); press(view, KeyCode.ENTER);
         press(view, KeyCode.ENTER); press(view, KeyCode.Q);
-        press(view, KeyCode.UP); press(view, KeyCode.ENTER);
+        press(view, KeyCode.UP); press(view, KeyCode.UP); press(view, KeyCode.ENTER);
         assertEquals("Q", saved.get().keyBindings().key(GameAction.LEFT));
         assertTrue(view.getChildren().getFirst() instanceof KeyBindingsView);
         assertTrue(text(view).contains("키 설정을 저장했습니다"));
@@ -100,15 +100,15 @@ class GameplayPreferencesViewTest {
     }
 
     @Test
-    void bindingCaptureRejectsDuplicateThenAcceptsNewKeyAndRestoresDefaults() {
+    void bindingCaptureTakesOccupiedKeyAndRestoresDefaults() {
         AtomicReference<KeyBindings> saved = new AtomicReference<>();
         var view = new KeyBindingsView(KeyBindings.defaults(), saved::set);
         press(view, KeyCode.ENTER);
-        press(view, KeyCode.RIGHT);
-        assertTrue(text(view).contains("이미 사용"));
-        press(view, KeyCode.A);
+        press(view, KeyCode.D);
+        assertTrue(text(view).contains("없음"));
         press(view, KeyCode.ESCAPE);
-        assertEquals("A", saved.get().key(GameAction.LEFT));
+        assertEquals("D", saved.get().key(GameAction.LEFT));
+        assertEquals(KeyBindings.NONE, saved.get().key(GameAction.RIGHT));
         for (int i = 0; i < 7; i++) press(view, KeyCode.DOWN);
         press(view, KeyCode.ENTER);
         press(view, KeyCode.ESCAPE);
@@ -145,8 +145,7 @@ class GameplayPreferencesViewTest {
         press(view, KeyCode.RIGHT);
         assertTrue(text(view).contains("전체 화면"));
         assertNull(saved.get());
-        press(view, KeyCode.DOWN);
-        press(view, KeyCode.DOWN);
+        for (int i = 0; i < 4; i++) press(view, KeyCode.DOWN);
         press(view, KeyCode.ENTER);
         assertEquals(ScreenSize.FULLSCREEN, saved.get().screenSize());
     }

@@ -102,11 +102,22 @@ public final class RoomBattleSession {
                 frames.put(playerId, BattleFrame.of(game, name(playerId)));
                 if (!winner.equals("DRAW")) wins.merge(winner, 1, Integer::sum);
                 var rows = new ArrayList<Standing>();
-                var ids = new LinkedHashSet<>(alive); ids.addAll(ranks.keySet());
+                var ids = new LinkedHashSet<>(matchNames.keySet()); ids.addAll(ranks.keySet());
+                // 탈락 순위는 서버 이벤트를 사용한다. 시간 종료 생존자는 마지막 수신 점수로 비교한다.
                 for (String id : ids) {
-                    // 서버는 승자만 확정한다. 시간전의 나머지 순위는 단정하지 않는다(0).
                     int rank = id.equals(winner) ? 1 : ranks.getOrDefault(id, 0);
-                    rows.add(new Standing(rank, name(id), frames.containsKey(id) ? frames.get(id).score() : null));
+                    Long score = frames.containsKey(id) ? frames.get(id).score() : null;
+                    if (rank == 0 && timed && score != null) {
+                        rank = 1;
+                        for (String other : alive) {
+                            if (other.equals(id)) continue;
+                            Long otherScore = frames.containsKey(other) ? frames.get(other).score() : null;
+                            if (other.equals(winner) || otherScore != null && otherScore > score) rank++;
+                        }
+                    }
+                    // 1:1 결과는 승자만 수신해도 패자의 순위를 알 수 있다.
+                    if (rank == 0 && ids.size() == 2 && !winner.equals("DRAW")) rank = 2;
+                    rows.add(new Standing(rank, name(id), score));
                 }
                 rows.sort(Comparator.comparingInt(s -> s.rank() == 0 ? Integer.MAX_VALUE : s.rank()));
                 standings = List.copyOf(rows); matchId = ""; ready.replaceAll((id, value) -> false);
@@ -151,6 +162,10 @@ public final class RoomBattleSession {
     public String error() { return error; }
     public String winner() { return winner; }
     public List<Standing> standings() { return standings; }
+    public String resultNotice() {
+        return timed ? "경기 종료 · 승자는 서버 확정\n나머지 순위는 마지막 수신 점수 기준(동점 공동 순위)입니다.\n서버 최종 점수표와 다를 수 있습니다."
+                : "경기 종료 · 서버 탈락 순서 기준\n상대 점수는 마지막 수신값입니다. 순위 정보가 없는 경우 기록 없음으로 표시합니다.";
+    }
     public List<Member> members() { return names.entrySet().stream().map(e -> new Member(e.getKey(), e.getValue(), ready.getOrDefault(e.getKey(), false), wins.getOrDefault(e.getKey(), 0))).toList(); }
     public String rulesLabel() { return "개인전 · " + target + "인 · " + (timed ? "시간 " + seconds + "초" : items ? "아이템" : "일반") + " · " + difficulty.getLabel(); }
     public long remainingSeconds() { return Math.max(0, seconds - elapsed / 1000); }

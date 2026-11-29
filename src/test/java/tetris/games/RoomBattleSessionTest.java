@@ -90,6 +90,25 @@ class RoomBattleSessionTest {
         session.receive(NetworkMessage.of("ERROR", "STALE_MATCH"));
         assertEquals("", session.error());
     }
+    @Test void timedResultShowsScoreStandingsAndExplicitProvisionalBasis() {
+        var session = started(new ArrayList<>());
+        session.receive(NetworkMessage.of("PLAYER_NAME", "p3", "세번째"));
+        session.receive(NetworkMessage.of("PLAYER_NAME", "p4", "네번째"));
+        session.receive(NetworkMessage.of("ROOM_START", "m2", "TIMED", "30", "false", "NORMAL"));
+        var game = new Game(); game.start();
+        var base = BattleFrame.of(game, "상대");
+        for (int i = 2; i <= 4; i++) {
+            var frame = new BattleFrame("상대", base.board(), i == 2 ? 100 : 50, base.state(), base.pending(), base.next(), base.hold());
+            session.receive(NetworkMessage.of("STATE", "m2", "p" + i, "0", frame.encode()));
+        }
+        session.receive(NetworkMessage.of("TIME_UP", "m2"));
+        session.receive(NetworkMessage.of("RESULT", "m2", "p2"));
+        assertFalse(session.running()); assertFalse(session.playing());
+        assertEquals(List.of(1, 2, 2, 4), session.standings().stream().map(RoomBattleSession.Standing::rank).toList());
+        assertTrue(session.resultNotice().contains("마지막 수신 점수"));
+        session.receive(NetworkMessage.of("RESULT", "m2", "p2"));
+        assertEquals(1, session.members().stream().filter(m -> m.id().equals("p2")).findFirst().orElseThrow().sessionWins());
+    }
     private static RoomBattleSession started(List<NetworkMessage> sent) {
         var session = new RoomBattleSession(GameSettings.DEFAULT, sent::add);
         session.receive(NetworkMessage.of("ROOM_WELCOME", "p1"));

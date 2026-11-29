@@ -21,6 +21,32 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(20)
 class BattleViewsTest {
+    @Test void graphicalFlowKeepsMenusAndGameplayFontsConsistent() throws Exception {
+        fx(() -> {
+            var preferences = new GameSettings(Difficulty.NORMAL, false, GameMode.ITEM, ScreenSize.DEFAULT,
+                    KeyBindings.defaults(), KeyBindings.playerTwoDefaults(), true);
+            var started = new AtomicReference<GameSettings>();
+            var soloSetup = new SoloSetupView(preferences, started::set, () -> {});
+            snapshot(soloSetup, 800, 720, "gui-solo-setup");
+            press(soloSetup, KeyCode.RIGHT); press(soloSetup, KeyCode.DOWN); press(soloSetup, KeyCode.DOWN);
+            press(soloSetup, KeyCode.ENTER); assertTrue(started.get().graphical());
+            var multi = new MultiplayerMenuView(() -> {}, () -> {}, () -> {});
+            GuiTheme.apply(multi, true); snapshot(multi, 800, 720, "gui-multiplayer-menu");
+            var battle = new BattleSetupView(preferences, (m, ai) -> {}, () -> {});
+            snapshot(battle, 800, 720, "gui-battle-setup");
+            var game = new Game(preferences); game.start();
+            var play = new GameView(game, () -> {}, () -> {});
+            var status = nodes(play, javafx.scene.text.Text.class).stream().filter(t -> t.getText().startsWith("상태:")).findFirst().orElseThrow();
+            assertTrue(status.getFont().getFamily().contains("Malgun"));
+            press(play, KeyCode.ESCAPE);
+            assertFalse(nodes(play, PauseMenuView.class).isEmpty());
+            snapshot(play, 800, 720, "gui-pause-menu");
+            play.applyPreferences(GameSettings.DEFAULT);
+            assertFalse(status.getFont().getFamily().contains("Malgun"));
+            var leaders = new LeaderboardView(List.of(), null, "", () -> {});
+            GuiTheme.apply(leaders, true); snapshot(leaders, 800, 720, "gui-leaderboard");
+        });
+    }
     @Test void graphicalBoardsAndPreviewsSwitchWithoutChangingGame() throws Exception {
         fx(() -> {
             var settings = new GameSettings(Difficulty.NORMAL, false, GameMode.ITEM, ScreenSize.DEFAULT,
@@ -284,7 +310,7 @@ class BattleViewsTest {
             var selected = new AtomicInteger(-1);
             var main = new MainMenuView(() -> selected.set(0), () -> selected.set(1),
                     () -> selected.set(2), () -> selected.set(3), () -> selected.set(4));
-            assertTrue(text(main).contains("일반 게임")); assertTrue(text(main).contains("멀티플레이"));
+            assertTrue(text(main).contains("싱글플레이")); assertTrue(text(main).contains("멀티플레이"));
             assertFalse(text(main).contains("난이도")); assertFalse(text(main).contains("게임 모드"));
             press(main, KeyCode.ENTER); assertEquals(0, selected.get());
             press(main, KeyCode.DOWN); press(main, KeyCode.ENTER); assertEquals(1, selected.get());
@@ -347,17 +373,36 @@ class BattleViewsTest {
         assertEquals(86400, BattleRulesView.stepSeconds(86400, 1));
         assertEquals(1, BattleRulesView.stepSeconds(1, -1));
     }
-    @Test void playerKeyEditorRejectsCrossPlayerConflictsAndLocalUsesSavedKeys() throws Exception {
+    @Test void graphicalMenusAndAttackPreview() throws Exception {
+        fx(() -> {
+            var main = new MainMenuView(() -> {}, () -> {}, () -> {}, () -> {});
+            main.setGraphical(true); snapshot(main, 800, 720, "gui-main-menu");
+            var preferences = new GameSettings(Difficulty.NORMAL, false, GameMode.ITEM, ScreenSize.DEFAULT,
+                    KeyBindings.defaults(), KeyBindings.playerTwoDefaults(), true);
+            var settings = new SettingsView(preferences, "", s -> {}, () -> {});
+            assertTrue(text(settings).indexOf("표시 방식") < text(settings).indexOf("저장하고 돌아가기"));
+            snapshot(settings, 800, 720, "gui-settings-menu");
+            var keys = new KeyBindingsView(preferences.keyBindings(), preferences.playerTwoBindings(), (a, b) -> {}, (a, b) -> {});
+            keys.setGraphical(true); snapshot(keys, 800, 720, "gui-key-menu");
+            assertTrue(text(keys).indexOf("키 설정 저장") < text(keys).indexOf("설정으로 돌아가기"));
+            var game = new Game(preferences); game.start();
+            game.receiveAttack(BattleFrame.decodeRows("1111011111/1101111111"));
+            var pane = new BattleBoardPane(); pane.setGraphical(true);
+            pane.render(BattleFrame.of(game, "PLAYER1"), false);
+            snapshot(pane, 440, 620, "gui-attack-preview");
+        });
+    }
+    @Test void playerKeyEditorTransfersCrossPlayerKeysAndLocalUsesSavedKeys() throws Exception {
         fx(() -> {
             var saved = new AtomicReference<GameSettings>();
             var editor = new KeyBindingsView(KeyBindings.defaults(), KeyBindings.playerTwoDefaults(),
                     (first, second) -> saved.set(new GameSettings(Difficulty.NORMAL, false, GameMode.CLASSIC, ScreenSize.DEFAULT, first, second)));
             press(editor, KeyCode.RIGHT); // 오른쪽 2P
             press(editor, KeyCode.ENTER); press(editor, KeyCode.A);
-            assertTrue(text(editor).contains("이미 사용 중"));
-            press(editor, KeyCode.H); press(editor, KeyCode.ESCAPE);
+            assertTrue(text(editor).contains("A"));
+            press(editor, KeyCode.ENTER); press(editor, KeyCode.H); press(editor, KeyCode.ESCAPE);
             assertEquals("H", saved.get().playerTwoBindings().key(GameAction.LEFT));
-            assertEquals("A", saved.get().keyBindings().key(GameAction.LEFT));
+            assertEquals(KeyBindings.NONE, saved.get().keyBindings().key(GameAction.LEFT));
             snapshot(editor, 800, 720, "player-keys");
             var match = new BattleMatch(2, BattleMode.NORMAL, 180, saved.get());
             var local = new LocalBattleView(match, saved.get(), () -> {});
@@ -367,7 +412,7 @@ class BattleViewsTest {
                 press(local, KeyCode.LEFT); assertEquals(right, match.games().get(1).getCurrentBlock().getX());
                 press(local, KeyCode.H); assertEquals(right - 1, match.games().get(1).getCurrentBlock().getX());
                 assertEquals(left, match.games().get(0).getCurrentBlock().getX());
-                press(local, KeyCode.A); assertEquals(left - 1, match.games().get(0).getCurrentBlock().getX());
+                press(local, KeyCode.A); assertEquals(left, match.games().get(0).getCurrentBlock().getX());
                 press(local, KeyCode.NUMPAD2); assertNotNull(match.games().get(1).getHeldBlock());
             } finally { local.close(); }
         });

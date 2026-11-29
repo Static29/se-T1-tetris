@@ -10,7 +10,9 @@ import tetris.games.GameMode;
 import tetris.ai.AiDifficulty;
 
 /** 기존 문자 메뉴와 같은 방식으로 조작하는 대전 규칙 선택기. */
-final class BattleRulesView extends VBox {
+final class BattleRulesView extends VBox implements GuiTheme.Menu {
+    private boolean graphical;
+    public void setGraphical(boolean value) { graphical = value; render(); }
     private final Text content = BattleBoardPane.text("", 20);
     private final String confirmLabel;
     private final Runnable confirm, back;
@@ -26,6 +28,7 @@ final class BattleRulesView extends VBox {
     }
     BattleRulesView(GameSettings initial, String confirmLabel, Runnable confirm, Runnable back) {
         this(confirmLabel, confirm, back);
+        graphical = initial.graphical();
         difficulty = initial.difficulty();
         mode = initial.mode() == GameMode.ITEM ? BattleMode.ITEM : BattleMode.NORMAL;
         render();
@@ -74,6 +77,10 @@ final class BattleRulesView extends VBox {
         var text = new StringBuilder();
         for (int i = 0; i < rows.size(); i++) text.append(i == selected ? "> " : "  ").append(rows.get(i)).append("\n\n");
         content.setText(text + "↑/↓: 선택  ←/→: 변경  Enter: 실행");
+        if (graphical) MenuGraphics.render(this, "대전 규칙", rows, selected, "↑/↓ 선택 · ←/→ 변경 · Enter 실행", index -> {
+            selected = index; MenuGraphics.enter(this);
+        });
+        else { getChildren().setAll(content); setStyle("-fx-background-color: #101010;"); }
     }
     BattleMode mode() { return mode; }
     int seconds() { return seconds; }

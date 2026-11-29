@@ -116,16 +116,17 @@ final class NetworkPlayView extends StackPane implements AutoCloseable {
             case RESULT -> {
                 String winner = session.winner().equals("DRAW") ? "무승부" : session.name(session.winner()) + " 승리";
                 var content = new StringBuilder(winner + "\n\n순위    닉네임    게임 점수\n");
-                for (var entry : session.standings()) content.append(entry.rank() == 0 ? "미확정" : entry.rank() + "위")
+                for (var entry : session.standings()) content.append(entry.rank() == 0 ? "기록 없음" : entry.rank() + "위")
                         .append("    ").append(entry.name()).append("    ").append(entry.score() == null ? "미수신" : entry.score()).append('\n');
                 var popup = new VBox(24, label("대전 결과"), label(content.toString()),
-                        label("상대 점수는 마지막 수신값입니다.\n시간전의 승자 외 순위·랭크 점수는 서버가 제공하지 않습니다."),
+                        label(session.resultNotice()),
                         button("확인 · 방으로 돌아가기", () -> { session.dismissResult(); show(session.inRoom() ? Page.ROOM : Page.LOBBY); }));
                 popup.getStyleClass().add("result-card"); popup.setAlignment(Pos.CENTER); popup.setMaxSize(680, 540);
                 getChildren().add(popup);
             }
         }
         body.getChildren().add(status);
+        GuiTheme.apply(this, settings.graphical());
     }
     private void lobby() {
         var count = new ComboBox<Integer>(); count.getItems().addAll(2, 3, 4); count.setValue(2);

@@ -50,12 +50,12 @@ public final class SettingsView extends VBox {
                 case LEFT, RIGHT -> {
                     int step = event.getCode() == javafx.scene.input.KeyCode.LEFT ? -1 : 1;
                     if (selected == 0) colorBlindMode = !colorBlindMode;
-                    if (selected == 4) graphical = !graphical;
+                    if (selected == 3) graphical = !graphical;
                     if (selected == 1) screenSize = ScreenSize.values()[Math.floorMod(screenSize.ordinal() + step, 3)];
                 }
                 case ENTER -> {
                     if (selected == 0) colorBlindMode = !colorBlindMode;
-                    else if (selected == 4) graphical = !graphical;
+                    else if (selected == 3) graphical = !graphical;
                     else if (selected == 1) screenSize = ScreenSize.values()[(screenSize.ordinal() + 1) % 3];
                     else if (selected == 2) {
                         keysView = new KeyBindingsView(keyBindings, playerTwoBindings, (keys, second) -> {
@@ -71,10 +71,11 @@ public final class SettingsView extends VBox {
                             savedSettings = updated;
                             keyBindings = keys; playerTwoBindings = second;
                         });
+                        keysView.setGraphical(graphical);
                         getChildren().setAll(keysView);
                         keysView.requestFocus();
                     }
-                    else if (selected == 5) {
+                    else if (selected == 4) {
                         try {
                             save.save(GameSettings.DEFAULT);
                             savedSettings = GameSettings.DEFAULT;
@@ -98,9 +99,18 @@ public final class SettingsView extends VBox {
 
     private void render() {
         String[] items = {"색맹모드: " + (colorBlindMode ? "ON" : "OFF"),
-                "화면 크기: " + screenSize.getLabel(), "키 설정 (1P / 2P)", "저장하고 돌아가기", "표시 방식: < " + (graphical ? "GUI 블록" : "텍스트") + " >", "전체 설정 기본값으로 초기화 · 저장"};
+                "화면 크기: " + screenSize.getLabel(), "키 설정 (1P / 2P)", "표시 방식: < " + (graphical ? "GUI 블록" : "텍스트") + " >", "전체 설정 기본값으로 초기화 · 저장", "저장하고 돌아가기"};
         StringBuilder text = new StringBuilder("===== 설정 =====\n\n");
         for (int i = 0; i < items.length; i++) text.append(i == selected ? "> " : "  ").append(items[i]).append("\n\n");
-        content.setText(text + "↑/↓: 이동  ←/→ 또는 Enter: 변경\nEsc: 취소\n\n" + message);
+        String footer = "↑/↓: 이동  ←/→ 또는 Enter: 변경\nEsc: 취소\n\n" + message;
+        content.setText(text + footer);
+        if (keysView == null) {
+            if (graphical) MenuGraphics.render(this, "설정", java.util.List.of(items), selected, footer, index -> {
+                selected = index;
+                getOnKeyPressed().handle(new javafx.scene.input.KeyEvent(javafx.scene.input.KeyEvent.KEY_PRESSED,
+                        "", "", javafx.scene.input.KeyCode.ENTER, false, false, false, false));
+            });
+            else { setStyle("-fx-background-color: #101010;"); getChildren().setAll(content); }
+        }
     }
 }

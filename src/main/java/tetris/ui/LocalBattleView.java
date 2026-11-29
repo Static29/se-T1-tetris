@@ -57,6 +57,7 @@ public final class LocalBattleView extends VBox implements AutoCloseable {
         });
         refresh(settings.colorBlindMode());
         boards.forEach(pane -> pane.setGraphical(settings.graphical()));
+        GuiTheme.apply(this, settings.graphical());
         refresh(settings.colorBlindMode());
     }
     void advanceTime(long millis) {
