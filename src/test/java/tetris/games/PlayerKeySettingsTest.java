@@ -8,6 +8,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class PlayerKeySettingsTest {
     @TempDir Path directory;
+    @Test void unassignedKeysPersistAndNeverTriggerActions() throws Exception {
+        var first = KeyBindings.defaults().without("A").without("D");
+        var second = KeyBindings.playerTwoDefaults().with(GameAction.LEFT, "A");
+        var settings = new GameSettings(Difficulty.NORMAL, false, GameMode.CLASSIC, ScreenSize.DEFAULT, first, second);
+        var store = new SettingsStore(directory.resolve("unassigned.properties"));
+        store.save(settings);
+        assertEquals(settings, store.load());
+        assertTrue(first.actionFor("A").isEmpty());
+        assertTrue(first.actionFor(KeyBindings.NONE).isEmpty());
+        assertEquals(GameAction.LEFT, second.actionFor("A").orElseThrow());
+    }
     @Test void separateBindingsPersistAndBattleModesPreserveThem() throws Exception {
         var first = KeyBindings.defaults().with(GameAction.LEFT, "H");
         var second = KeyBindings.playerTwoDefaults().with(GameAction.HOLD, "NUMPAD3");

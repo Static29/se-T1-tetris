@@ -29,6 +29,7 @@ final class BattleKeys {
     }
     private static String label(KeyBindings keys, GameAction action) {
         return switch (keys.key(action)) {
+            case "NONE" -> "없음";
             case "LEFT" -> "←"; case "RIGHT" -> "→"; case "UP" -> "↑"; case "DOWN" -> "↓";
             default -> KeyCode.valueOf(keys.key(action)).getName().replace("Numpad ", "Num");
         };

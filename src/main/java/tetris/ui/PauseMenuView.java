@@ -9,7 +9,9 @@ import javafx.scene.text.Font;
 import javafx.scene.text.Text;
 
 /** 게임 상태를 유지한 채 표시하는 문자 일시정지 메뉴. */
-public class PauseMenuView extends VBox {
+public class PauseMenuView extends VBox implements GuiTheme.Menu {
+    private boolean graphical;
+    public void setGraphical(boolean value) { graphical = value; updateText(); }
     private final Text content = new Text();
     private final List<String> titles = List.of("게임으로 복귀", "설정", "메인 메뉴로 복귀", "게임 종료");
     private int selectedIndex;
@@ -46,6 +48,7 @@ public class PauseMenuView extends VBox {
                     case 1 -> {
                         if (onSettings != null) { onSettings.run(); break; }
                         settingsOpen = true;
+                        getChildren().setAll(content);
                         content.setText("===== 설정 =====\n\n아직 준비 중인 기능입니다.\n게임은 일시정지 상태입니다.\n\nEnter / Esc: 이전 메뉴");
                     }
                     case 2 -> onMainMenu.run();
@@ -64,5 +67,8 @@ public class PauseMenuView extends VBox {
             text.append(i == selectedIndex ? "> " : "  ").append(titles.get(i)).append("\n\n");
         }
         content.setText(text.append("↑ / ↓: 이동   Enter: 선택\nEsc: 게임으로 복귀").toString());
+        if (graphical) MenuGraphics.render(this, "일시정지", titles, selectedIndex,
+                "↑/↓ 이동 · Enter 선택 · Esc 게임으로 복귀", index -> { selectedIndex = index; MenuGraphics.enter(this); });
+        else { getChildren().setAll(content); setStyle("-fx-background-color: #101010; -fx-border-color: white; -fx-padding: 24;"); }
     }
 }

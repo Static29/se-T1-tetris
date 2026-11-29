@@ -18,6 +18,8 @@ import tetris.games.GameAction;
 /** Game에 조작과 하강 신호를 전달하고 보드 스냅샷을 문자로 표시한다. */
 public class GameView extends StackPane {
     private final Game game;
+    private final Text title = createText("===== T1 TETRIS =====", 22);
+    private Boolean graphicalTheme;
     private final Text status = createText("", 19);
     private final PiecePreviewView nextPreview = new PiecePreviewView("NEXT");
     private final PiecePreviewView holdPreview = new PiecePreviewView("HOLD");
@@ -70,7 +72,7 @@ public class GameView extends StackPane {
         nextArea.setAlignment(Pos.TOP_CENTER);
         HBox playArea = new HBox(24, holdArea, boardView, nextArea);
         playArea.setAlignment(Pos.CENTER);
-        VBox gameContent = new VBox(16, createText("===== T1 TETRIS =====", 22), playArea,
+        VBox gameContent = new VBox(16, title, playArea,
                 movementHint, actionHint);
         gameContent.setAlignment(Pos.CENTER);
         getChildren().add(gameContent);
@@ -124,7 +126,7 @@ public class GameView extends StackPane {
     }
 
     private String key(GameAction action) {
-        return KeyCode.valueOf(controls.keyBindings().key(action)).getName();
+        return controls.keyBindings().key(action).equals(tetris.games.KeyBindings.NONE) ? "없음" : KeyCode.valueOf(controls.keyBindings().key(action)).getName();
     }
 
     private void resumeGame() {
@@ -137,6 +139,15 @@ public class GameView extends StackPane {
 
     /** Game 갱신 후 JavaFX Application Thread에서 호출한다. */
     public void refresh() {
+        if (graphicalTheme == null || graphicalTheme != controls.graphical()) {
+            graphicalTheme = controls.graphical();
+            GuiTheme.apply(this, controls.graphical());
+            title.setText(controls.graphical() ? "T1 TETRIS" : "===== T1 TETRIS =====");
+            title.setFont(controls.graphical() ? Font.font("Arial", javafx.scene.text.FontWeight.BOLD,
+                    javafx.scene.text.FontPosture.ITALIC, 28) : Font.font("Monospaced", 22));
+            title.setFill(controls.graphical() ? Color.web("#ff304f") : Color.WHITESMOKE);
+            title.setEffect(controls.graphical() ? new javafx.scene.effect.DropShadow(12, Color.web("#e0003b", .5)) : null);
+        }
         String state = switch (game.getState()) {
             case READY -> "시작 전";
             case RUNNING -> "진행 중";

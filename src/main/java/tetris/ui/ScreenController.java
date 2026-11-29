@@ -84,6 +84,7 @@ public class ScreenController {
                 this::showSettings,
                 () -> showLeaderboard(null, ""),
                 Platform::exit);
+        menu.setGraphical(settings.graphical());
         showScreen(menu);
     }
 
@@ -118,7 +119,7 @@ public class ScreenController {
             settings = selected;
             settingsMessage = "";
             applyScreenSize();
-        }, () -> showScreen(previous)));
+        }, () -> { if (previous instanceof MainMenuView) showMainMenu(); else showScreen(previous); }));
     }
 
     private void showLeaderboard(UUID recentId, String message) {
@@ -144,6 +145,7 @@ public class ScreenController {
     private void showScreen(Parent screen) {
         if (screen != activeScreen) closeBattle();
         if (screen instanceof GameView game) game.applyPreferences(settings);
+        GuiTheme.apply(screen, settings.graphical());
         activeScreen = screen;
         contentWidth = screen instanceof LocalBattleView battle ? battle.contentWidth()
                 : screen instanceof NetworkBattleView || screen instanceof NetworkPlayView ? 1100 : 800;

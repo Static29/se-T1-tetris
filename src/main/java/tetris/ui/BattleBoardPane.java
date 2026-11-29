@@ -13,12 +13,16 @@ final class BattleBoardPane extends VBox {
     private final ColoredBoardView board = new ColoredBoardView();
     private final Text progress = text("", 12);
     private boolean graphical;
+    private final javafx.scene.canvas.Canvas attackBlocks = new javafx.scene.canvas.Canvas(100, 100);
     private final javafx.scene.canvas.Canvas nextBlocks = new javafx.scene.canvas.Canvas(80, 80);
     private final javafx.scene.canvas.Canvas holdBlocks = new javafx.scene.canvas.Canvas(80, 80);
     void setGraphical(boolean enabled) {
         graphical = enabled; board.setGraphical(enabled);
+        attackBlocks.setVisible(enabled); attackBlocks.setManaged(enabled);
+        pending.setVisible(!enabled); pending.setManaged(!enabled);
         nextBlocks.setVisible(enabled); nextBlocks.setManaged(enabled);
         holdBlocks.setVisible(enabled); holdBlocks.setManaged(enabled);
+        GuiTheme.apply(this, enabled);
     }
     private final Text next = text("", 14), hold = text("", 14), pendingTitle = text("받을 공격 0/10", 12), pending = text("", 12);
     BattleBoardPane() {
@@ -27,7 +31,7 @@ final class BattleBoardPane extends VBox {
     BattleBoardPane(String label) {
         super(10); this.label = label; setAlignment(Pos.TOP_CENTER);
         progress.setVisible(false); progress.setManaged(false);
-        VBox side = new VBox(6, next, nextBlocks, hold, holdBlocks, progress, pendingTitle, pending);
+        VBox side = new VBox(6, next, nextBlocks, hold, holdBlocks, progress, pendingTitle, pending, attackBlocks);
         setGraphical(false);
         HBox content = new HBox(10, board, side); content.setAlignment(Pos.TOP_CENTER);
         getChildren().addAll(heading, content);
@@ -54,6 +58,16 @@ final class BattleBoardPane extends VBox {
             BlockGraphics.preview(holdBlocks, frame.hold(), Color.LIGHTSTEELBLUE);
         }
         pendingTitle.setText("받을 공격 " + frame.pending().size() + "/10");
+        if (graphical) {
+            var g = attackBlocks.getGraphicsContext2D();
+            g.setFill(Color.web("#0b101a")); g.fillRect(0, 0, 100, 100);
+            for (int r = 0; r < 10; r++) for (int c = 0; c < 10; c++) {
+                int index = r - (10 - frame.pending().size());
+                g.setStroke(Color.web("#293749")); g.strokeRect(c * 10, r * 10, 10, 10);
+                if (index >= 0 && frame.pending().get(index).isFilled(c))
+                    BlockGraphics.tile(g, c * 10, r * 10, 10, Color.LIGHTGRAY, '.', false);
+            }
+        }
         var s = new StringBuilder("+----------+\n");
         for (int i = 0; i < 10; i++) {
             int index = i - (10 - frame.pending().size());

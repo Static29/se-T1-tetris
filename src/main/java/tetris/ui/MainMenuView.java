@@ -16,6 +16,8 @@ public class MainMenuView extends VBox {
     private final List<MenuItem> items;
     private final Text content = new Text();
     private int selectedIndex;
+    private boolean graphical;
+    public void setGraphical(boolean value) { graphical = value; updateText(); }
 
     public MainMenuView(Runnable onStart, Runnable onSettings,
                         Runnable onLeaderboard, Runnable onExit) {
@@ -25,7 +27,7 @@ public class MainMenuView extends VBox {
     public MainMenuView(Runnable onStart, Runnable onMultiplayer, Runnable onSettings,
                         Runnable onLeaderboard, Runnable onExit) {
         var entries = new java.util.ArrayList<MenuItem>();
-        entries.add(new MenuItem("일반 게임", onStart));
+        entries.add(new MenuItem("싱글플레이", onStart));
         if (onMultiplayer != null) entries.add(new MenuItem("멀티플레이", onMultiplayer));
         entries.addAll(List.of(
                 new MenuItem("설정", onSettings),
@@ -61,5 +63,8 @@ public class MainMenuView extends VBox {
                     .append(items.get(i).title()).append("\n\n");
         }
         content.setText(text.append("↑ / ↓: 이동\nEnter: 선택").toString());
+        if (graphical) MenuGraphics.render(this, "T1 TETRIS", items.stream().map(MenuItem::title).toList(),
+                selectedIndex, "↑ / ↓: 이동    Enter: 선택", index -> { selectedIndex = index; items.get(index).action().run(); });
+        else { setStyle("-fx-background-color: #101010;"); getChildren().setAll(content); }
     }
 }

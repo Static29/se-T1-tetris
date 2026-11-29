@@ -72,6 +72,7 @@ public final class NetworkBattleView extends VBox implements AutoCloseable {
             });
             e.consume();
         });
+        GuiTheme.apply(this, settings.graphical());
         update(0);
     }
     private void configureSelected() {
