@@ -31,7 +31,7 @@ final class BattleRooms implements AutoCloseable {
                 case "CREATE_ROOM" -> {
                     require(fields.size() == 5 && player.room == null, "INVALID_CREATE");
                     int size = Integer.parseInt(fields.get(0));
-                    require(size >= 2 && size <= 4, "INVALID_SIZE");
+                    require(size == 2, "INVALID_SIZE");
                     String mode = fields.get(1);
                     require(Set.of("DUEL", "TIMED").contains(mode), "INVALID_MODE");
                     int seconds = Integer.parseInt(fields.get(2));
@@ -78,15 +78,6 @@ final class BattleRooms implements AutoCloseable {
     private void inRoom(Player player, NetworkMessage message) {
         Room room = player.room;
         var fields = message.fields();
-        if (message.type().equals("CHAT")) {
-            require(room.match == null, "CHAT_NOT_WAITING");
-            require(fields.size() == 1, "FIELD_COUNT");
-            String text = fields.getFirst().strip();
-            require(!text.isEmpty() && text.length() <= 200
-                    && text.codePoints().noneMatch(Character::isISOControl), "INVALID_CHAT");
-            broadcast(room, "CHAT", room.id, player.id, player.displayName, text);
-            return;
-        }
         if (message.type().equals("READY")) {
             require(room.match == null && fields.size() == 1, "INVALID_READY");
             player.ready = flag(fields.getFirst());
@@ -153,7 +144,7 @@ final class BattleRooms implements AutoCloseable {
         var candidates = room.members.values().stream()
                 .filter(p -> p != player && match.alive.contains(p.id) && p.queueHasSpace).toList();
         if (candidates.isEmpty()) return;
-        Player target = candidates.get(ThreadLocalRandom.current().nextInt(candidates.size()));
+        Player target = candidates.getFirst();
         send(target, "ATTACK", match.id, player.id, fields.get(1), rows);
     }
 

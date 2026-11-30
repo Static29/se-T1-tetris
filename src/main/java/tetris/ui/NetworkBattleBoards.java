@@ -5,7 +5,7 @@ import javafx.scene.layout.*;
 import javafx.scene.transform.Scale;
 import tetris.games.BattleFrame;
 
-/** 내 화면은 왼쪽 50%, 상대 1~3명은 오른쪽 50%를 공유한다. 통신 인원 제한과 독립적이다. */
+/** 내 화면은 왼쪽 50%, 상대는 오른쪽 50%를 사용한다. 통신 인원 제한과 독립적이다. */
 final class NetworkBattleBoards extends GridPane {
     private final BoardSlot local = new BoardSlot();
     private final GridPane opponents = new GridPane();
@@ -26,7 +26,7 @@ final class NetworkBattleBoards extends GridPane {
         render(own, others, colorBlind, false);
     }
     void render(BattleFrame own, List<BattleFrame> others, boolean colorBlind, boolean graphical) {
-        if (others.size() > 3) throw new IllegalArgumentException("상대는 최대 3명입니다.");
+        if (others.size() > 1) throw new IllegalArgumentException("상대는 1명입니다.");
         if (slots.size() != Math.max(1, others.size())) arrange(Math.max(1, others.size()));
         local.board.setGraphical(graphical);
         local.board.render(own, colorBlind);
@@ -40,8 +40,8 @@ final class NetworkBattleBoards extends GridPane {
 
     private void arrange(int count) {
         opponents.getChildren().clear(); opponents.getColumnConstraints().clear(); opponents.getRowConstraints().clear(); slots.clear();
-        int columns = count == 1 ? 1 : 2;
-        int rows = count == 3 ? 2 : 1;
+        int columns = 1;
+        int rows = 1;
         for (int i = 0; i < columns; i++) {
             var column = new ColumnConstraints(); column.setPercentWidth(100.0 / columns); opponents.getColumnConstraints().add(column);
         }

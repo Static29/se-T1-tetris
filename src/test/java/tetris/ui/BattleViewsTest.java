@@ -32,7 +32,7 @@ class BattleViewsTest {
             press(soloSetup, KeyCode.ENTER); assertTrue(started.get().graphical());
             var multi = new MultiplayerMenuView(() -> {}, () -> {}, () -> {});
             GuiTheme.apply(multi, true); snapshot(multi, 800, 720, "gui-multiplayer-menu");
-            var battle = new BattleSetupView(preferences, (m, ai) -> {}, () -> {});
+            var battle = new BattleSetupView(preferences, m -> {}, () -> {});
             snapshot(battle, 800, 720, "gui-battle-setup");
             var game = new Game(preferences); game.start();
             var play = new GameView(game, () -> {}, () -> {});
@@ -73,8 +73,8 @@ class BattleViewsTest {
             snapshot(local, 880, 850, "gui-local"); local.close();
             var network = new NetworkBattleBoards();
             var frame = BattleFrame.of(game, "PLAYER1");
-            network.render(frame, List.of(frame, frame, frame), true, true);
-            snapshot(network, 1000, 540, "gui-network-four");
+            network.render(frame, List.of(frame), true, true);
+            snapshot(network, 1000, 540, "gui-network-two");
         });
     }
     @Test @Timeout(60) void authenticatedRoomUiRegistersLogsInPlaysAndReturns() throws Exception {
@@ -116,18 +116,6 @@ class BattleViewsTest {
             fx(() -> { input(second.get(), "참가할 방 번호").setText("1"); button(second.get(), "참가").fire(); });
             awaitFx(() -> labels(first.get()).contains("플레이어1") && labels(second.get()).contains("플레이어0"));
             fx(() -> {
-                var input = input(first.get(), "채팅 메시지 (최대 200자)");
-                input.setText("안녕하세요"); input.fireEvent(new javafx.event.ActionEvent());
-                assertEquals("", input.getText());
-            });
-            awaitFx(() -> nodes(first.get(), ListView.class).stream().anyMatch(list -> list.getItems().toString().contains("플레이어0: 안녕하세요"))
-                    && nodes(second.get(), ListView.class).stream().anyMatch(list -> list.getItems().toString().contains("플레이어0: 안녕하세요")));
-            fx(() -> {
-                input(second.get(), "채팅 메시지 (최대 200자)").setText("반갑습니다");
-                button(second.get(), "전송").fire();
-            });
-            awaitFx(() -> nodes(first.get(), ListView.class).stream().anyMatch(list -> list.getItems().toString().contains("플레이어1: 반갑습니다")));
-            fx(() -> {
                 snapshot(first.get(), 1100, 950, "network-room");
                 button(first.get(), "준비 / 준비 취소").fire(); button(second.get(), "준비 / 준비 취소").fire();
             });
@@ -139,11 +127,6 @@ class BattleViewsTest {
             awaitFx(() -> labels(first.get()).contains("플레이어0 승리"));
             fx(() -> { snapshot(first.get(), 1100, 950, "network-result"); button(first.get(), "확인 · 방으로 돌아가기").fire(); });
             awaitFx(() -> labels(first.get()).contains("1승") && labels(second.get()).contains("네트워크 로비"));
-            fx(() -> {
-                input(first.get(), "채팅 메시지 (최대 200자)").setText("다음 판 준비");
-                button(first.get(), "전송").fire();
-            });
-            awaitFx(() -> nodes(first.get(), ListView.class).stream().anyMatch(list -> list.getItems().toString().contains("다음 판 준비")));
         } finally {
             fx(() -> { if (first.get() != null) first.get().close(); if (second.get() != null) second.get().close(); });
         }
@@ -158,23 +141,8 @@ class BattleViewsTest {
         var process = new ProcessBuilder(command).redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
         assertTrue(process.waitFor(20, TimeUnit.SECONDS)); assertEquals(0, process.exitValue());
     }
-    @Test void aiChoiceStartsSelectedDifficultyAndConnectionNeedsNoManualCertificate() throws Exception {
+    @Test void connectionNeedsNoManualCertificate() throws Exception {
         fx(() -> {
-            var started = new AtomicReference<BattleMatch>();
-            var selectedAi = new AtomicReference<tetris.ai.AiDifficulty>();
-            var setup = new BattleSetupView(GameSettings.DEFAULT, (match, difficulty) -> { started.set(match); selectedAi.set(difficulty); }, () -> {});
-            assertTrue(nodes(setup, Button.class).isEmpty());
-            var rules = nodes(setup, BattleRulesView.class).getFirst();
-            press(rules, KeyCode.DOWN); press(rules, KeyCode.DOWN); press(rules, KeyCode.DOWN); press(rules, KeyCode.RIGHT);
-            assertTrue(text(setup).contains("상대: < AI"));
-            press(rules, KeyCode.DOWN); press(rules, KeyCode.RIGHT);
-            assertTrue(text(setup).contains("AI 난이도: < 어려움 >"));
-            press(rules, KeyCode.DOWN); press(rules, KeyCode.ENTER);
-            assertNotNull(started.get()); assertEquals(tetris.ai.AiDifficulty.HARD, selectedAi.get());
-            snapshot(setup, 800, 720, "local-ai-setup");
-            press(rules, KeyCode.UP); press(rules, KeyCode.UP); press(rules, KeyCode.LEFT);
-            assertTrue(text(setup).contains("상대: < 사람"));
-            press(rules, KeyCode.DOWN); press(rules, KeyCode.ENTER); assertNotNull(started.get()); assertNull(selectedAi.get());
             var network = new NetworkPlayView(GameSettings.DEFAULT, () -> {});
             assertTrue(nodes(network, TextField.class).isEmpty());
             assertTrue(nodes(network, Button.class).stream().noneMatch(b -> b.getText().contains("인증서")));
@@ -239,35 +207,6 @@ class BattleViewsTest {
             } finally { view.close(); }
         });
     }
-    @Test void aiBoardUsesTimerAndRejectsPlayerTwoKeys() throws Exception {
-        fx(() -> {
-            var match = new BattleMatch(2, BattleMode.NORMAL, 180, GameSettings.DEFAULT);
-            var view = new LocalBattleView(match, GameSettings.DEFAULT, tetris.ai.AiDifficulty.HARD, () -> {});
-            try {
-                String before = BattleFrame.of(match.games().get(1), "AI").encode();
-                for (var key : List.of(KeyCode.LEFT, KeyCode.RIGHT, KeyCode.UP, KeyCode.DOWN, KeyCode.NUMPAD1, KeyCode.NUMPAD2)) press(view, key);
-                assertEquals(before, BattleFrame.of(match.games().get(1), "AI").encode());
-                int x = match.games().get(0).getCurrentBlock().getX();
-                press(view, KeyCode.A); assertEquals(x - 1, match.games().get(0).getCurrentBlock().getX());
-                view.advanceTime(199);
-                assertEquals(before, BattleFrame.of(match.games().get(1), "AI").encode());
-                view.advanceTime(1);
-                assertNotEquals(before, BattleFrame.of(match.games().get(1), "AI").encode());
-                snapshot(view, 880, 850, "local-ai-playing");
-                assertTrue(text(view).contains("오른쪽 AI"));
-                view.close();
-                String stopped = BattleFrame.of(match.games().get(1), "AI").encode();
-                view.advanceTime(1000);
-                assertEquals(stopped, BattleFrame.of(match.games().get(1), "AI").encode());
-            } finally { view.close(); }
-            var timed = new BattleMatch(2, BattleMode.TIMED, 1, GameSettings.DEFAULT);
-            var timedView = new LocalBattleView(timed, GameSettings.DEFAULT, tetris.ai.AiDifficulty.NORMAL, () -> {});
-            timedView.advanceTime(1000); assertTrue(timed.finished());
-            String ended = BattleFrame.of(timed.games().get(1), "AI").encode();
-            timedView.advanceTime(1000);
-            assertEquals(ended, BattleFrame.of(timed.games().get(1), "AI").encode()); timedView.close();
-        });
-    }
     @BeforeAll static void startFx() throws Exception {
         var ready = new CountDownLatch(1);
         try { Platform.startup(() -> { Platform.setImplicitExit(false); ready.countDown(); }); }
@@ -300,23 +239,23 @@ class BattleViewsTest {
     @Test void localSetupAlwaysStartsTwoPlayersAndSelectsTimedOrItemRules() throws Exception {
         fx(() -> {
             var started = new AtomicReference<BattleMatch>();
-            var view = new BattleSetupView(GameSettings.DEFAULT, (match, difficulty) -> started.set(match), () -> {});
+            var view = new BattleSetupView(GameSettings.DEFAULT, started::set, () -> {});
             press(view, KeyCode.RIGHT);
             press(view, KeyCode.DOWN); press(view, KeyCode.RIGHT);
             assertTrue(nodes(view, ComboBox.class).isEmpty());
             assertTrue(nodes(view, Spinner.class).isEmpty());
-            press(view, KeyCode.DOWN); press(view, KeyCode.DOWN); press(view, KeyCode.DOWN); press(view, KeyCode.ENTER);
+            press(view, KeyCode.DOWN); press(view, KeyCode.DOWN); press(view, KeyCode.ENTER);
             assertEquals(2, started.get().games().size());
             assertEquals(GameMode.ITEM, started.get().games().get(0).getSettings().mode());
             assertTrue(started.get().games().stream().allMatch(g -> g.getDifficulty() == Difficulty.HARD));
-            press(view, KeyCode.UP); press(view, KeyCode.UP); press(view, KeyCode.UP); press(view, KeyCode.RIGHT);
+            press(view, KeyCode.UP); press(view, KeyCode.UP); press(view, KeyCode.RIGHT);
             press(view, KeyCode.DOWN);
             for (int i = 0; i < 6; i++) press(view, KeyCode.LEFT);
             assertTrue(text(view).contains("< 1초 >"));
             press(view, KeyCode.RIGHT); assertTrue(text(view).contains("< 30초 >"));
             press(view, KeyCode.RIGHT); assertTrue(text(view).contains("< 60초 >"));
             press(view, KeyCode.LEFT); press(view, KeyCode.LEFT);
-            press(view, KeyCode.DOWN); press(view, KeyCode.DOWN); press(view, KeyCode.ENTER);
+            press(view, KeyCode.DOWN); press(view, KeyCode.ENTER);
             assertEquals(1000, started.get().remainingMillis());
             assertEquals(BattleMode.TIMED, started.get().mode());
             snapshot(view, 800, 720, "local-setup");
@@ -462,7 +401,7 @@ class BattleViewsTest {
                 frames.add(BattleFrame.of(game, profile));
             }
             var view = new NetworkBattleBoards();
-            for (int count : new int[] {2, 3, 4, 2}) {
+            for (int count : new int[] {2}) {
                 view.render(frames.get(0), frames.subList(1, count), false);
                 snapshot(view, 1000, 540, "network-layout-" + count);
                 var own = (Pane) view.getChildren().get(0);

@@ -46,17 +46,6 @@ class BattleIntegrationTest {
         assertEquals(GameState.GAME_OVER, game.getState()); assertEquals(before, created.get());
         assertEquals(0, game.receiveAttack(List.of(ROW)));
     }
-    @Test void randomAttackExcludesSelfFullQueueAndEliminatedPlayers() {
-        Game attacker = new Game(() -> TetrominoType.O, twoLines()), full = game(new Board()), target = game(new Board());
-        Board blocked = new Board(); blocked.lock(List.of(new Position(0, 4)), Cell.J);
-        Game lost = game(blocked);
-        var match = new BattleMatch(List.of(attacker, full, target, lost), BattleMode.NORMAL, 180, new Random(1));
-        full.receiveAttack(Collections.nCopies(10, ROW));
-        match.act(0, GameAction.HARD_DROP);
-        assertEquals(2, target.getPendingRows().size());
-        assertEquals(10, full.getPendingRows().size());
-        assertTrue(attacker.getPendingRows().isEmpty()); assertTrue(lost.getPendingRows().isEmpty());
-    }
     @Test void noEligibleTargetDropsAttackWithoutFailure() {
         Game attacker = new Game(() -> TetrominoType.O, twoLines()), target = game(new Board());
         var match = new BattleMatch(List.of(attacker, target), BattleMode.NORMAL, 180, new Random(1));

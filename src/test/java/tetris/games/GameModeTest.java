@@ -67,14 +67,12 @@ class GameModeTest {
         assertFalse(text(view).contains("난이도"));
         assertFalse(text(view).contains("게임 모드"));
         press(view, KeyCode.RIGHT);
-        press(view, KeyCode.DOWN);
-        press(view, KeyCode.DOWN);
-        press(view, KeyCode.DOWN);
+        for (int i = 0; i < 5; i++) press(view, KeyCode.DOWN);
         press(view, KeyCode.ENTER);
         assertEquals(GameMode.ITEM, saved.get().mode());
         assertEquals(Difficulty.HARD, saved.get().difficulty());
         var menu = new MainMenuView(() -> { }, () -> { }, () -> { }, () -> { });
-        assertTrue(text(menu).contains("일반 게임"));
+        assertTrue(text(menu).contains("싱글플레이"));
         assertFalse(text(menu).contains("게임 모드:"));
     }
 

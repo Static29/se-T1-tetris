@@ -11,47 +11,34 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(15)
 class RoomBattleSessionTest {
-    @Test void chatWaitsForServerEchoKeepsBoundedHistoryAndResetsOnLeaving() {
+    @Test void coreReleaseRejectsLargerMatchesAndLeavesLargerRemoteRooms() {
+        for (int count : new int[] {3, 4})
+            assertThrows(IllegalArgumentException.class, () -> new BattleMatch(count, BattleMode.NORMAL, 180, GameSettings.DEFAULT));
         var output = new ArrayList<NetworkMessage>();
         var session = new RoomBattleSession(GameSettings.DEFAULT, output::add);
-        assertThrows(IllegalStateException.class, () -> session.sendChat("hello"));
-        session.receive(NetworkMessage.of("ROOM_WELCOME", "a"));
-        session.receive(NetworkMessage.of("ROOM_JOINED", "1", "2", "DUEL", "0", "false", "NORMAL"));
-        session.sendChat(" hello ");
-        assertEquals(NetworkMessage.of("CHAT", "hello"), output.getLast());
-        assertTrue(session.chatMessages().isEmpty());
-        assertThrows(IllegalArgumentException.class, () -> session.sendChat(" "));
-        assertThrows(IllegalArgumentException.class, () -> session.sendChat("x".repeat(201)));
-        assertThrows(IllegalArgumentException.class, () -> session.sendChat("a\nb"));
-        session.receive(NetworkMessage.of("CHAT", "other-room", "b", "Bob", "ignored"));
-        assertTrue(session.chatMessages().isEmpty());
-        for (int n = 0; n < 105; n++) session.receive(NetworkMessage.of("CHAT", "1", "b", "Bob", "msg" + n));
-        assertEquals(100, session.chatMessages().size());
-        assertEquals("msg5", session.chatMessages().getFirst().text());
-        assertEquals("Bob: msg104", session.chatMessages().getLast().toString());
-        assertThrows(UnsupportedOperationException.class, () -> session.chatMessages().clear());
-        session.receive(NetworkMessage.of("ROOM_LEFT")); assertTrue(session.chatMessages().isEmpty());
-        session.receive(NetworkMessage.of("ROOM_JOINED", "2", "2", "DUEL", "0", "false", "NORMAL"));
-        session.sendChat("new room");
-        session.disconnected(); assertThrows(IllegalStateException.class, () -> session.sendChat("offline"));
+        session.receive(NetworkMessage.of("ROOM_WELCOME", "p1"));
+        assertThrows(IllegalArgumentException.class, () -> session.create(4, BattleMode.NORMAL, Difficulty.NORMAL, 180));
+        session.receive(NetworkMessage.of("ROOM_JOINED", "1", "4", "DUEL", "0", "false", "NORMAL"));
+        assertFalse(session.inRoom());
+        assertEquals(NetworkMessage.of("LEAVE_ROOM"), output.getLast());
     }
-    @Test void fourRealClientsStartEliminateResizeFinishAndRematch() throws Exception {
+    @Test void twoRealClientsStartFinishAndRematch() throws Exception {
         try (var server = new DedicatedServer(InetAddress.getLoopbackAddress(), 0, ConnectionOptions.DEFAULT, true)) {
             var clients = new ArrayList<NetworkClient>(); var sessions = new ArrayList<RoomBattleSession>();
             try {
-                for (int i = 0; i < 4; i++) {
+                for (int i = 0; i < 2; i++) {
                     var client = NetworkClient.connect("localhost", server.port(), ConnectionOptions.DEFAULT); clients.add(client);
                     sessions.add(new RoomBattleSession(GameSettings.DEFAULT, m -> assertTrue(client.send(m))));
                 }
                 await(clients, sessions, () -> sessions.stream().allMatch(RoomBattleSession::welcomed));
-                var host = sessions.getFirst(); host.create(4, BattleMode.ITEM, Difficulty.HARD, 180);
+                var host = sessions.getFirst(); host.create(2, BattleMode.ITEM, Difficulty.HARD, 180);
                 await(clients, sessions, host::inRoom);
-                for (var session : sessions.subList(1, 4)) session.join(host.roomId());
-                await(clients, sessions, () -> sessions.stream().allMatch(s -> s.members().size() == 4));
+                for (var session : sessions.subList(1, 2)) session.join(host.roomId());
+                await(clients, sessions, () -> sessions.stream().allMatch(s -> s.members().size() == 2));
                 sessions.forEach(RoomBattleSession::toggleReady);
-                await(clients, sessions, () -> sessions.stream().allMatch(s -> s.visibleFrames().size() == 4));
+                await(clients, sessions, () -> sessions.stream().allMatch(s -> s.visibleFrames().size() == 2));
                 assertTrue(host.rulesLabel().contains("아이템"));
-                for (int index = 3; index >= 1; index--) {
+                for (int index = 1; index >= 1; index--) {
                     var loser = sessions.get(index);
                     for (int i = 0; i < 100 && loser.playing(); i++) loser.act(GameAction.HARD_DROP);
                     int count = index;
@@ -60,13 +47,13 @@ class RoomBattleSessionTest {
                 }
                 await(clients, sessions, () -> sessions.stream().allMatch(s -> !s.winner().isEmpty()));
                 assertEquals(host.playerId(), host.winner());
-                assertEquals(List.of(1, 2, 3, 4), host.standings().stream().map(RoomBattleSession.Standing::rank).toList());
+                assertEquals(List.of(1, 2), host.standings().stream().map(RoomBattleSession.Standing::rank).toList());
                 assertEquals(1, host.members().stream().filter(m -> m.id().equals(host.playerId())).findFirst().orElseThrow().sessionWins());
                 sessions.forEach(RoomBattleSession::dismissResult); sessions.forEach(RoomBattleSession::toggleReady);
-                await(clients, sessions, () -> sessions.stream().allMatch(s -> s.visibleFrames().size() == 4 && s.playing()));
+                await(clients, sessions, () -> sessions.stream().allMatch(s -> s.visibleFrames().size() == 2 && s.playing()));
                 assertEquals(0, host.local().score());
-                sessions.get(3).leave();
-                await(clients, sessions, () -> !sessions.get(3).inRoom() && host.visibleFrames().size() == 3);
+                sessions.get(1).leave();
+                await(clients, sessions, () -> !sessions.get(1).inRoom() && host.visibleFrames().size() == 1);
             } finally { clients.forEach(NetworkClient::close); }
         }
     }
@@ -113,25 +100,6 @@ class RoomBattleSessionTest {
         assertEquals(2, session.standings().size());
         session.receive(NetworkMessage.of("ERROR", "STALE_MATCH"));
         assertEquals("", session.error());
-    }
-    @Test void timedResultShowsScoreStandingsAndExplicitProvisionalBasis() {
-        var session = started(new ArrayList<>());
-        session.receive(NetworkMessage.of("PLAYER_NAME", "p3", "세번째"));
-        session.receive(NetworkMessage.of("PLAYER_NAME", "p4", "네번째"));
-        session.receive(NetworkMessage.of("ROOM_START", "m2", "TIMED", "30", "false", "NORMAL"));
-        var game = new Game(); game.start();
-        var base = BattleFrame.of(game, "상대");
-        for (int i = 2; i <= 4; i++) {
-            var frame = new BattleFrame("상대", base.board(), i == 2 ? 100 : 50, base.state(), base.pending(), base.next(), base.hold());
-            session.receive(NetworkMessage.of("STATE", "m2", "p" + i, "0", frame.encode()));
-        }
-        session.receive(NetworkMessage.of("TIME_UP", "m2"));
-        session.receive(NetworkMessage.of("RESULT", "m2", "p2"));
-        assertFalse(session.running()); assertFalse(session.playing());
-        assertEquals(List.of(1, 2, 2, 4), session.standings().stream().map(RoomBattleSession.Standing::rank).toList());
-        assertTrue(session.resultNotice().contains("마지막 수신 점수"));
-        session.receive(NetworkMessage.of("RESULT", "m2", "p2"));
-        assertEquals(1, session.members().stream().filter(m -> m.id().equals("p2")).findFirst().orElseThrow().sessionWins());
     }
     private static RoomBattleSession started(List<NetworkMessage> sent) {
         var session = new RoomBattleSession(GameSettings.DEFAULT, sent::add);
