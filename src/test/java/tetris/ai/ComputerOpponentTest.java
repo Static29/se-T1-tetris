@@ -32,7 +32,7 @@ class ComputerOpponentTest {
     @Test void pressesOneKeyOnlyAfterTheInterval() {
         BattleMatch match = match();
         var ai = new ComputerOpponent(match, 1, AiDifficulty.NORMAL);
-        assertEquals(Optional.empty(), ai.advanceTime(749));
+        assertEquals(Optional.empty(), ai.advanceTime(499));
         Optional<GameAction> pressed = ai.advanceTime(1);
         assertTrue(pressed.isPresent());
         assertEquals(Optional.empty(), ai.advanceTime(100), "누른 뒤에는 다시 간격을 기다림");
@@ -42,8 +42,8 @@ class ComputerOpponentTest {
 
     @Test void difficultySetsTheKeyInterval() {
         assertEquals(1000, AiDifficulty.EASY.intervalMillis());
-        assertEquals(750, AiDifficulty.NORMAL.intervalMillis());
-        assertEquals(500, AiDifficulty.HARD.intervalMillis());
+        assertEquals(500, AiDifficulty.NORMAL.intervalMillis());
+        assertEquals(200, AiDifficulty.HARD.intervalMillis());
         assertEquals("보통", AiDifficulty.NORMAL.toString());
         assertEquals("어려움", AiDifficulty.HARD.getLabel());
     }

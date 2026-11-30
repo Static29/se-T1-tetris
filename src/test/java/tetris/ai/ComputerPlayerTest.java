@@ -202,7 +202,7 @@ class ComputerPlayerTest {
             new ComputerPlayer(AiDifficulty.HARD, new Random(1)).nextAction(input);
         }
         long averageMillis = (System.nanoTime() - start) / 20 / 1_000_000;
-        assertTrue(averageMillis < 100, "어려움 블록당 계산 " + averageMillis + "ms (키 간격 500ms보다 충분히 짧아야 함)");
+        assertTrue(averageMillis < 100, "어려움 블록당 계산 " + averageMillis + "ms (키 간격 200ms보다 충분히 짧아야 함)");
     }
 
     @Test void firstKeyFollowsRotateThenMoveThenDropOrder() {
