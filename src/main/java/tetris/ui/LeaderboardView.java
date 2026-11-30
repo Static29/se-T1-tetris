@@ -11,7 +11,10 @@ import tetris.score.LeaderboardEntry;
 import tetris.games.GameMode;
 import java.io.IOException;
 
-public final class LeaderboardView extends VBox {
+public final class LeaderboardView extends VBox implements GuiTheme.Menu {
+    private boolean graphical;
+    private Runnable redraw;
+    public void setGraphical(boolean value) { graphical = value; redraw.run(); }
     @FunctionalInterface
     public interface ResetAction {
         List<LeaderboardEntry> reset(GameMode mode, boolean all) throws IOException;
@@ -33,19 +36,23 @@ public final class LeaderboardView extends VBox {
         currentEntries = List.copyOf(entries);
         notice = message;
         Text content = new Text();
-        Runnable render = () -> content.setText(confirming
+        Runnable render = () -> {
+            content.setText(confirming
                 ? "===== 기록 초기화 =====\n\n" + (resetAll ? "Classic + Item 전체" : mode.getLabel())
                     + " 기록을 삭제할까요?\n이 작업은 되돌릴 수 없습니다.\n\nEnter: 삭제  Esc: 취소"
                 : format(currentEntries, recentId, mode) + "\n" + notice
                     + "\n← / →: Classic / Item 전환\nEnter / Esc: 메뉴로 돌아가기"
                     + (reset == null ? "" : "\nDelete: 현재 모드 초기화  R: 전체 초기화"));
+            if (graphical && !confirming) renderTable(recentId, reset != null);
+            else getChildren().setAll(content);
+        };
+        redraw = render;
         render.run();
         content.setFont(Font.font("Monospaced", 18));
         content.setFill(Color.WHITESMOKE);
         setAlignment(Pos.CENTER);
         setStyle("-fx-background-color: #101010;");
         setFocusTraversable(true);
-        getChildren().add(content);
         setOnKeyPressed(event -> {
             if (confirming) {
                 if (event.getCode() == javafx.scene.input.KeyCode.ESCAPE) confirming = false;
@@ -76,6 +83,30 @@ public final class LeaderboardView extends VBox {
                 default -> { }
             }
         });
+    }
+    private void renderTable(UUID recentId, boolean canReset) {
+        setSpacing(12);
+        setStyle("-fx-background-color: #100b12;");
+        var title = BattleBoardPane.text(mode.getLabel() + " · TOP 20", 26);
+        title.setFill(Color.web("#ff304f"));
+        var table = new javafx.scene.layout.GridPane();
+        table.setAlignment(Pos.CENTER); table.setHgap(40); table.setVgap(5);
+        String[] headers = {"등수", "이름", "난이도", "점수"};
+        for (int c = 0; c < headers.length; c++) table.add(BattleBoardPane.text(headers[c], 16), c, 0);
+        var entries = currentEntries.stream().filter(e -> e.mode() == mode)
+                .sorted(java.util.Comparator.comparingLong(LeaderboardEntry::score).reversed()).limit(20).toList();
+        for (int r = 0; r < entries.size(); r++) {
+            var entry = entries.get(r);
+            String[] values = {Integer.toString(r + 1), entry.name(), entry.difficulty().getLabel(), Long.toString(entry.score())};
+            for (int c = 0; c < values.length; c++) {
+                var cell = BattleBoardPane.text(values[c], 16);
+                if (entry.id().equals(recentId)) cell.setFill(Color.web("#ff6179"));
+                table.add(cell, c, r + 1);
+            }
+        }
+        var hint = BattleBoardPane.text((entries.isEmpty() ? "아직 등록된 기록이 없습니다.\n" : "") + notice
+                + "\n←/→ 모드 변경 · Enter/Esc 돌아가기" + (canReset ? "\nDelete 현재 기록 초기화 · R 전체 초기화" : ""), 14);
+        getChildren().setAll(title, table, hint);
     }
     public static String format(List<LeaderboardEntry> entries, UUID recentId) {
         return format(entries, recentId, GameMode.CLASSIC);

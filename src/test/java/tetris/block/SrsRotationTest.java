@@ -10,6 +10,26 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class SrsRotationTest {
+    @Test void itemOnOSweepsFourCornersWithoutChangingOccupiedCellsOrOrigin() {
+        for (ItemType item : ItemType.values()) {
+            if (item == ItemType.WEIGHT) continue;
+            Block block = Block.withItem(TetrominoType.O, 4, 18, item, 0);
+            var occupied = cells(block.getBoardCells());
+            int[][] corners = {{1,0}, {1,1}, {0,1}, {0,0}};
+            for (int turn = 0; turn < 4; turn++) {
+                int[] before = block.getItemCells()[0];
+                var preview = block.previewRotation();
+                assertArrayEquals(before, block.getItemCells()[0]);
+                assertEquals(1, block.getRotationOffsets().length);
+                block.rotate();
+                assertEquals(cells(preview), cells(block.getBoardCells()));
+                assertEquals(occupied, cells(block.getBoardCells()));
+                assertArrayEquals(corners[turn], block.getItemCells()[0]);
+                assertEquals((turn + 1) % 4, block.getRotationState());
+                assertEquals(4, block.getX()); assertEquals(18, block.getY());
+            }
+        }
+    }
     // 문헌의 y-up 표를 테스트 기준으로 사용하고 API의 y-down 좌표와 비교한다.
     private static final int[][][] JLSTZ_UP = {
         {{0,0},{-1,0},{-1,1},{0,-2},{-1,-2}},

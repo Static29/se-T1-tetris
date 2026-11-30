@@ -98,8 +98,7 @@ public class SrsCheck {
                     int[] old=b.getItemCells()[0];
                     int size=b.getFrameSize(); b.rotate();
                     int[] mark=b.getItemCells()[0];
-                    check(type==TetrominoType.O ? Arrays.equals(old,mark)
-                        : mark[0]==size-1-old[1] && mark[1]==old[0],"item pivot");
+                    check(mark[0]==size-1-old[1] && mark[1]==old[0],"item pivot");
                     check(b.getCellSymbol(mark[0],mark[1])==item.getSymbol(),"item label");
                 }
                 b.move(-2,3);

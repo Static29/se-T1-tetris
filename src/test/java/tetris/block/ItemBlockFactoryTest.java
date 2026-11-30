@@ -30,7 +30,7 @@ class ItemBlockFactoryTest {
             int[] kick = block.getRotationOffsets()[candidate];
             int x = block.getX(), y = block.getY();
             block.rotate(candidate);
-            int[] expected = type == TetrominoType.O ? old : new int[] {block.getFrameSize()-1-old[1], old[0]};
+            int[] expected = new int[] {block.getFrameSize()-1-old[1], old[0]};
             assertArrayEquals(expected, block.getItemCells()[0]);
             assertArrayEquals(new int[] {expected[0]+x+kick[0], expected[1]+y+kick[1]}, block.getBoardItemCells()[0]);
             long markedCells = Arrays.stream(block.getCells())

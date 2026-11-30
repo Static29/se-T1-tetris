@@ -6,6 +6,9 @@ import java.util.Set;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.function.Supplier;
+import java.util.function.Consumer;
+import tetris.board.GarbageQueue;
+import tetris.board.GarbageRow;
 import java.util.random.RandomGenerator;
 import tetris.block.TetrominoType;
 import tetris.block.Block;
@@ -31,6 +34,7 @@ public class Game {
     private final LockDelay lockDelay = new LockDelay();
     public static final long LINE_CLEAR_MILLIS = 360;
     private final Deque<LineClearEffect> clearEffects = new ArrayDeque<>();
+    private BombClearEffect bombEffect;
     private long clearElapsed;
     private long gameTime;
     private long fallElapsed;
@@ -46,10 +50,28 @@ public class Game {
     private final Board board;
     private Block currentBlock;
     private int clearedLines;
+    private int displayedLines;   // 화면 "삭제 줄": 받은 줄 포함(아이템 시점 예상용). 속도는 clearedLines(board 담당, 팀 합의)
     private final GameSettings settings;
     private final ScorePolicy scorePolicy;
     private long score;
     private final GameSpeed speed;
+    private final GarbageQueue incoming = new GarbageQueue();
+    private Consumer<List<GarbageRow>> attackListener = rows -> {};
+
+    /** 게임 스레드에서만 호출한다. 네트워크 이벤트도 같은 스레드로 전달한다. */
+    public void setAttackListener(Consumer<List<GarbageRow>> listener) {
+        attackListener = Objects.requireNonNull(listener);
+    }
+    public int receiveAttack(List<GarbageRow> rows) {
+        Objects.requireNonNull(rows);
+        for (GarbageRow row : rows) {
+            if (row == null || row.getColumns() != board.getColumns())
+                throw new IllegalArgumentException("공격 줄의 크기가 보드와 다릅니다.");
+        }
+        return state == GameState.RUNNING ? incoming.receive(rows) : 0;
+    }
+    public boolean isAttackQueueFull() { return incoming.isFull(); }
+    public List<GarbageRow> getPendingRows() { return incoming.getPendingRows(); }
 
     public Game() {
         this(GameSettings.DEFAULT);
@@ -185,14 +207,15 @@ public class Game {
     }
 
     private boolean canAct() { return state == GameState.RUNNING && !isClearingLines(); }
-    public boolean isClearingLines() { return !clearEffects.isEmpty(); }
+    public boolean isClearingLines() { return bombEffect != null || !clearEffects.isEmpty(); }
     public int getLinesUntilItem() { return spawner.getLinesUntilItem(); }
     public boolean isClearFlashOn() { return (clearElapsed / 60) % 2 == 0; }
     public Set<Integer> getFlashingVisibleRows() {
+        if (bombEffect != null) return Set.of();
         return projection.flashingRows(clearEffects.peek());
     }
 
-    public int getClearedLines() { return clearedLines; }
+    public int getClearedLines() { return displayedLines; }
     public int getVisibleRows() { return board.getVisibleRows(); }
     public int getColumns() { return board.getColumns(); }
     public long getScore() { return score; }
@@ -213,11 +236,13 @@ public class Game {
 
     /** 화면용 복사본에만 낙하 중 블록을 합성한다. 숨겨진 행은 제외한다. */
     public Cell[][] getVisibleCells() {
+        if (bombEffect != null) return bombEffect.snapshot(isClearFlashOn()).cells();
         return projection.snapshot(visibleActiveBlock(), null, clearEffects.peek(), isClearFlashOn()).cells();
     }
 
     /** 표시 전용. 고정 M과 낙하 중 아이템의 기호를 반환한다. */
     public char[][] getVisibleSymbols() {
+        if (bombEffect != null) return bombEffect.snapshot(isClearFlashOn()).symbols();
         return projection.snapshot(visibleActiveBlock(), null, clearEffects.peek(), isClearFlashOn()).symbols();
     }
 
@@ -228,6 +253,7 @@ public class Game {
 
     /** UI는 프레임당 이 메서드 한 번으로 셀·문자·착지·깜빡임 데이터를 얻는다. */
     public GameBoardSnapshot getBoardSnapshot() {
+        if (bombEffect != null) return bombEffect.snapshot(isClearFlashOn());
         return projection.snapshot(visibleActiveBlock(), landingBlock(), clearEffects.peek(), isClearFlashOn());
     }
 
@@ -288,7 +314,8 @@ public class Game {
                 clearElapsed += step;
                 if (clearElapsed >= LINE_CLEAR_MILLIS) {
                     clearElapsed = 0;
-                    clearEffects.removeFirst();
+                    if (bombEffect != null) bombEffect = null;
+                    else clearEffects.removeFirst();
                 }
                 continue;
             }
@@ -314,16 +341,33 @@ public class Game {
 
     private void lockCurrent() {
         double speed = getSpeedMultiplier();
-        var result = locker.lock(board, currentBlock, clearEffects::addLast);
+        var beforeBomb = currentBlock.getItemType() == ItemType.BOMB
+                ? projection.snapshot(currentBlock, null, null, false) : null;
+        var effects = new java.util.ArrayList<LineClearEffect>();
+        var result = locker.lock(board, currentBlock, effects::add);
         if (result.lockOut()) {
             state = GameState.GAME_OVER;
             return;
         }
+        clearEffects.addAll(effects);
+        if (beforeBomb != null) {
+            // 첫 줄 삭제 직전의 화면은 폭발 직후이며, 아직 행 이동이나 받은 공격 삽입이 없다.
+            var afterBomb = effects.isEmpty() ? board.getVisibleCells() : effects.getFirst().visibleCells();
+            var effect = new BombClearEffect(beforeBomb, afterBomb);
+            if (!effect.isEmpty()) bombEffect = effect;
+        }
         score += scorePolicy.lockedBlock(result, currentBlock.getItemType(), getDifficulty(), speed);
         clearedLines += result.totalRowsCleared();
+        displayedLines += result.rowsForItemCounter();
+        // 공격 가능 여부는 보드 결과를 따른다. M은 점수만 바꾸므로 줄 삭제 공격도 유지한다.
+        if (!result.attackRows().isEmpty()) attackListener.accept(result.attackRows());
+        if (incoming.insertInto(board)) {
+            state = GameState.GAME_OVER;
+            return;
+        }
         takeNext();
         // 기존 Next는 그대로 Current로 넘긴 뒤 새 Next에 아이템을 반영한다.
-        spawner.onLinesCleared(result.totalRowsCleared());
+        spawner.onLinesCleared(result.rowsForItemCounter());   // 받은 줄도 아이템 카운트에는 포함(board 담당, 팀 합의)
         holdUsed = false;
         initializeCurrentPieceState();
     }
