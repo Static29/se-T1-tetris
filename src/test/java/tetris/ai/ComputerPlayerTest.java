@@ -59,11 +59,150 @@ class ComputerPlayerTest {
         assertEquals(4, game.getClearedLines());
     }
 
-    @Test void fillsTheWellOnTheLeftSideToo() {
+    @Test void easyFillsTheWellOnTheLeftSideToo() {
+        ComputerPlayer easy = new ComputerPlayer(AiDifficulty.EASY, new Random(1) {
+            @Override public double nextDouble() { return 1; } // 실수하지 않음
+        });
         Game game = game(wellBoard(1, 0), TetrominoType.I);
         game.start();
+        for (int i = 0; i < 40; i++) {
+            GameAction action = easy.nextAction(AiInput.of(game)).orElseThrow();
+            BattleMatch.apply(game, action);
+            if (action == GameAction.HARD_DROP) break;
+        }
+        assertEquals(1, game.getClearedLines(), "쉬움은 1줄이라도 바로 지움");
+    }
+
+    @Test void easyNeverHolds() {
+        Board board = wellBoard(4, 0);
+        Block o = new Block(TetrominoType.O);
+        o.move((board.getColumns() - o.getFrameSize()) / 2, BlockSpawner.SPAWN_Y);
+        var input = new AiInput(board, o, new Block(TetrominoType.I), new Block(TetrominoType.O), true);
+        assertNotEquals(Optional.of(GameAction.HOLD),
+                new ComputerPlayer(AiDifficulty.EASY, new Random(1)).nextAction(input));
+    }
+
+    @Test void difficultyFlagsDifferInJudgement() {
+        assertFalse(AiDifficulty.EASY.usesHold());
+        assertFalse(AiDifficulty.EASY.aimsForAttack());
+        assertTrue(AiDifficulty.EASY.mistakeRate() > 0);
+        assertTrue(AiDifficulty.NORMAL.usesHold() && AiDifficulty.NORMAL.aimsForAttack());
+        assertFalse(AiDifficulty.NORMAL.looksAhead());
+        assertTrue(AiDifficulty.HARD.looksAhead());
+        assertEquals(0, AiDifficulty.HARD.mistakeRate());
+        assertEquals(AiDifficulty.NORMAL, player.difficulty());
+    }
+
+    @Test void attackScoringPrefersTwoLinesAndSurvivesWhenHigh() {
+        assertTrue(BoardEvaluator.lineScore(2, 0, true, false) > BoardEvaluator.lineScore(1, 0, true, false) + 10);
+        assertTrue(BoardEvaluator.lineScore(1, 0, true, false) < 0, "공격 노리기에서 1줄은 감점");
+        assertEquals(BoardEvaluator.LINES_WEIGHT * 2, BoardEvaluator.lineScore(0, 2, true, false), 1e-9,
+                "받은 줄은 공격이 안 나가므로 기본 점수만");
+        assertEquals(BoardEvaluator.LINES_WEIGHT, BoardEvaluator.lineScore(1, 0, true, true), 1e-9,
+                "위험하면 1줄도 기본 점수");
+        assertEquals(BoardEvaluator.LINES_WEIGHT, BoardEvaluator.lineScore(1, 0, false, false), 1e-9);
+        assertFalse(BoardEvaluator.isDanger(wellBoard(BoardEvaluator.DANGER_HEIGHT - 1, 9)));
+        assertTrue(BoardEvaluator.isDanger(wellBoard(BoardEvaluator.DANGER_HEIGHT, 9)));
+    }
+
+    @Test void wellColumnIsKeptOpenWhenAiming() {
+        Board open = wellBoard(2, 9);
+        Board blocked = wellBoard(2, 9);
+        blocked.lock(List.of(new Position(21, 9)), Cell.J);
+        blocked.removeCells(List.of(new Position(21, 0)));
+        assertTrue(BoardEvaluator.shapeScore(open, true, false) > BoardEvaluator.shapeScore(blocked, true, false));
+    }
+
+    @Test void receivedRowsAreCountedSeparately() {
+        Board board = new Board();
+        for (int c = 0; c < 10; c++) {
+            board.lock(List.of(new Position(21, c)), c == 0 ? Cell.GARBAGE : Cell.J);
+            board.lock(List.of(new Position(20, c)), Cell.J);
+        }
+        assertTrue(BoardEvaluator.isReceivedRow(board, 21));
+        assertFalse(BoardEvaluator.isReceivedRow(board, 20));
+        var placements = ComputerPlayer.placements(wellBoard(2, 9), new Block(TetrominoType.I, 3, 0));
+        assertTrue(placements.stream().anyMatch(p -> p.ownLines() == 2 && p.receivedLines() == 0),
+                "세로 I를 우물에 넣으면 내 줄 2줄");
+    }
+
+    @Test void prefersTwoLineClearOverSingle() {
+        // 맨 아래 2줄이 오른쪽 끝만 비어 있다. I를 세로로 넣으면 2줄, 다른 블록이 없으니 비교 대상은 1줄·0줄 자리.
+        Game game = game(wellBoard(2, 9), TetrominoType.I);
+        game.start();
         playOnePiece(game);
-        assertEquals(1, game.getClearedLines(), "세로 I로 왼쪽 끝 한 줄을 지움");
+        assertEquals(2, game.getClearedLines());
+    }
+
+    @Test void sameSeedGivesSameEasyMoves() {
+        for (int round = 0; round < 2; round++) {
+            assertEquals(playEasy(5), playEasy(5));
+        }
+    }
+
+    private static List<GameAction> playEasy(long seed) {
+        Random r = new Random(seed);
+        TetrominoType[] types = TetrominoType.values();
+        Game game = new Game(new Board(), () -> new Block(types[r.nextInt(types.length)]),
+                GameSettings.DEFAULT, new DeletionScorePolicy(), new Random(seed));
+        game.start();
+        var easy = new ComputerPlayer(AiDifficulty.EASY, new Random(seed));
+        var keys = new java.util.ArrayList<GameAction>();
+        for (int i = 0; i < 200 && game.getState() == tetris.games.GameState.RUNNING; i++) {
+            while (game.isClearingLines()) game.advanceTime(50);
+            var action = easy.nextAction(AiInput.of(game));
+            if (action.isEmpty()) break;
+            keys.add(action.get());
+            BattleMatch.apply(game, action.get());
+        }
+        return keys;
+    }
+
+    /** 자체 플레이 200블럭에서 2줄 이상 동시 삭제 비율(%). */
+    private static double multiLineRatio(AiDifficulty difficulty, long seed) {
+        Random r = new Random(seed);
+        TetrominoType[] types = TetrominoType.values();
+        Game game = new Game(new Board(), () -> new Block(types[r.nextInt(types.length)]),
+                GameSettings.DEFAULT, new DeletionScorePolicy(), new Random(seed));
+        game.start();
+        var ai = new ComputerPlayer(difficulty, new Random(seed));
+        int singles = 0, multis = 0, pieces = 0;
+        while (game.getState() == tetris.games.GameState.RUNNING && pieces < 200) {
+            while (game.isClearingLines()) game.advanceTime(50);
+            var action = ai.nextAction(AiInput.of(game)).orElseThrow();
+            int before = game.getClearedLines();
+            BattleMatch.apply(game, action);
+            if (action == GameAction.HARD_DROP) {
+                pieces++;
+                while (game.isClearingLines()) game.advanceTime(50);
+                int cleared = game.getClearedLines() - before;
+                if (cleared == 1) singles++;
+                if (cleared >= 2) multis++;
+            }
+        }
+        assertNotEquals(tetris.games.GameState.GAME_OVER, game.getState(), difficulty + " 200블럭 생존");
+        return 100.0 * multis / Math.max(1, singles + multis);
+    }
+
+    @Test void harderDifficultiesClearMoreLinesAtOnce() {
+        double normal = multiLineRatio(AiDifficulty.NORMAL, 1);
+        double hard = multiLineRatio(AiDifficulty.HARD, 1);
+        assertTrue(normal >= 15, "보통 2줄 이상 비율: " + normal); // 시드 4개 평균 약 40%, 이 시드는 약 23%
+        assertTrue(hard >= 40, "어려움 2줄 이상 비율: " + hard);
+    }
+
+    @Test void hardPlanningStaysFast() {
+        multiLineRatio(AiDifficulty.HARD, 2); // JIT 예열
+        Board board = wellBoard(6, 9);
+        Block t = new Block(TetrominoType.T);
+        t.move(3, BlockSpawner.SPAWN_Y);
+        var input = new AiInput(board, t, null, new Block(TetrominoType.L), true);
+        long start = System.nanoTime();
+        for (int i = 0; i < 20; i++) {
+            new ComputerPlayer(AiDifficulty.HARD, new Random(1)).nextAction(input);
+        }
+        long averageMillis = (System.nanoTime() - start) / 20 / 1_000_000;
+        assertTrue(averageMillis < 100, "어려움 블록당 계산 " + averageMillis + "ms (키 간격 500ms보다 충분히 짧아야 함)");
     }
 
     @Test void firstKeyFollowsRotateThenMoveThenDropOrder() {
