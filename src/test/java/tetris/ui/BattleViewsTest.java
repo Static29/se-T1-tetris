@@ -249,7 +249,7 @@ class BattleViewsTest {
                 assertEquals(before, BattleFrame.of(match.games().get(1), "AI").encode());
                 int x = match.games().get(0).getCurrentBlock().getX();
                 press(view, KeyCode.A); assertEquals(x - 1, match.games().get(0).getCurrentBlock().getX());
-                view.advanceTime(199);
+                view.advanceTime(tetris.ai.AiDifficulty.HARD.intervalMillis() - 1);
                 assertEquals(before, BattleFrame.of(match.games().get(1), "AI").encode());
                 view.advanceTime(1);
                 assertNotEquals(before, BattleFrame.of(match.games().get(1), "AI").encode());
