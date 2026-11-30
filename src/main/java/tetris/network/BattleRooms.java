@@ -78,6 +78,15 @@ final class BattleRooms implements AutoCloseable {
     private void inRoom(Player player, NetworkMessage message) {
         Room room = player.room;
         var fields = message.fields();
+        if (message.type().equals("CHAT")) {
+            require(room.match == null, "CHAT_NOT_WAITING");
+            require(fields.size() == 1, "FIELD_COUNT");
+            String text = fields.getFirst().strip();
+            require(!text.isEmpty() && text.length() <= 200
+                    && text.codePoints().noneMatch(Character::isISOControl), "INVALID_CHAT");
+            broadcast(room, "CHAT", room.id, player.id, player.displayName, text);
+            return;
+        }
         if (message.type().equals("READY")) {
             require(room.match == null && fields.size() == 1, "INVALID_READY");
             player.ready = flag(fields.getFirst());

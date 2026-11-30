@@ -6,6 +6,31 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class BattleRoomsTest {
+    @Test void chatUsesServerIdentityAndNeverLeavesTheWaitingRoom() {
+        try (var rooms = new BattleRooms()) {
+            var a = new ArrayList<NetworkMessage>(); rooms.connect("a", a::add, "Alice");
+            var b = connect(rooms, "b"); var outside = connect(rooms, "outside");
+            create(rooms, "a", 2); create(rooms, "outside", 2);
+            send(rooms, "b", "JOIN_ROOM", field(a, "ROOM_JOINED", 0));
+            send(rooms, "a", "CHAT", " 안녕하세요 ");
+            var expected = NetworkMessage.of("CHAT", field(a, "ROOM_JOINED", 0), "a", "Alice", "안녕하세요");
+            assertTrue(a.contains(expected)); assertTrue(b.contains(expected)); assertFalse(has(outside, "CHAT"));
+            a.clear(); b.clear();
+            for (String bad : List.of(" ", "x".repeat(201), "hello\nworld")) {
+                send(rooms, "a", "CHAT", bad);
+                assertFalse(has(b, "CHAT")); assertEquals("INVALID_CHAT", field(a, "ERROR", 0)); a.clear();
+            }
+            send(rooms, "a", "CHAT", "fake", "identity");
+            assertEquals("FIELD_COUNT", field(a, "ERROR", 0)); a.clear();
+            ready(rooms, "a", "b");
+            send(rooms, "a", "CHAT", "in game");
+            assertEquals("CHAT_NOT_WAITING", field(a, "ERROR", 0));
+            send(rooms, "a", "GAME_OVER", field(a, "ROOM_START", 0));
+            send(rooms, "a", "CHAT", "after result"); assertTrue(has(b, "CHAT")); b.clear();
+            send(rooms, "b", "LEAVE_ROOM"); send(rooms, "b", "CHAT", "after leaving");
+            assertEquals("NOT_IN_ROOM", field(b, "ERROR", 0));
+        }
+    }
     @Test void twoDuelsRouteOnlyWithinTheirOwnRoom() {
         try (var rooms = new BattleRooms()) {
             var a = connect(rooms, "a");

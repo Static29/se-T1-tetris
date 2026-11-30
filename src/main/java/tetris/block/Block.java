@@ -90,7 +90,7 @@ public class Block {
         return new Block(type, x, y, type.spawnCells(), itemType, itemCellIndex);
     }
 
-    /** 0=생성 방향, 1=R, 2=180도, 3=L. O와 무게추는 0을 유지한다. */
+    /** 0=생성 방향, 1=R, 2=180도, 3=L. 일반 O와 무게추는 0을 유지한다. */
     public int getRotationState() { return rotationState.code(); }
 
     /** 빈칸을 포함한 고정 회전 공간 크기. x/y는 이 공간의 왼쪽 위다. */
@@ -129,7 +129,7 @@ public class Block {
      * O와 무게추는 이동 없는 후보 하나만 제공한다.
      */
     public int[][] getRotationOffsets() {
-        if (!canChangeOrientation()) return new int[][] {{0, 0}};
+        if (!canChangeOrientation() || type == TetrominoType.O) return new int[][] {{0, 0}};
         return SrsRotation.clockwiseOffsets(type, rotationState.code());
     }
 
@@ -181,7 +181,7 @@ public class Block {
     }
 
     private boolean canChangeOrientation() {
-        return itemType != ItemType.WEIGHT && type.canRotate();
+        return itemType != ItemType.WEIGHT && (type.canRotate() || hasItem());
     }
 
     private int[] rotationOffset(int candidateIndex) {

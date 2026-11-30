@@ -23,6 +23,8 @@ final class NetworkPlayView extends StackPane implements AutoCloseable {
     private final VBox body = new VBox(16);
     private final Label roster = label(""), heading = label(""), gameStatus = label("");
     private final NetworkBattleBoards boards = new NetworkBattleBoards();
+    private final ListView<RoomBattleSession.ChatMessage> chatHistory = new ListView<>();
+    private final TextField chatInput = field("채팅 메시지 (최대 200자)");
     private final AnimationTimer timer;
     private NetworkClient client;
     private RoomBattleSession session;
@@ -40,6 +42,9 @@ final class NetworkPlayView extends StackPane implements AutoCloseable {
         status.setMaxWidth(800); status.setWrapText(true);
         status.setAlignment(Pos.CENTER); status.setTextAlignment(javafx.scene.text.TextAlignment.CENTER);
         password.setPromptText("비밀번호"); password.setMaxWidth(360);
+        chatHistory.setPrefSize(640, 140); chatHistory.setMaxWidth(640);
+        chatHistory.setPlaceholder(label("방 참가자에게 메시지를 보내세요."));
+        chatInput.setOnAction(event -> sendChat());
         loadEndpoint(); show(Page.CONNECT);
         timer = new AnimationTimer() {
             @Override public void handle(long now) {
@@ -104,9 +109,11 @@ final class NetworkPlayView extends StackPane implements AutoCloseable {
                 body.getChildren().addAll(label("방 번호 " + session.roomId() + " · " + session.rulesLabel()), roster,
                         button("준비 / 준비 취소", session::toggleReady),
                         label("설정 인원이 모두 준비하면 시작합니다.\n규칙 변경은 현재 서버에서 지원하지 않습니다. 새 방을 만들어주세요."),
-                        label("채팅 · 서버 연동 대기"));
-                var chat = field("채팅 준비 중"); chat.setDisable(true);
-                body.getChildren().addAll(chat, button("방 나가기", session::leave));
+                        label("대기실 채팅"));
+                chatInput.clear();
+                chatHistory.getItems().setAll(session.chatMessages());
+                body.getChildren().addAll(chatHistory, row(chatInput, button("전송", this::sendChat)),
+                        button("방 나가기", session::leave));
             }
             case GAME -> {
                 body.getChildren().addAll(gameStatus, boards, label("1인 플레이 키 설정 사용 · 개별 일시정지 없음"),
@@ -189,6 +196,16 @@ final class NetworkPlayView extends StackPane implements AutoCloseable {
         password.clear(); status.setText("요청 처리 중…");
         } catch (IllegalStateException e) { disconnect(); status.setText("요청을 전송하지 못했습니다. 다시 연결하세요."); }
     }
+    private void sendChat() {
+        if (session == null) return;
+        try {
+            session.sendChat(chatInput.getText());
+            chatInput.clear();
+            chatInput.requestFocus();
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            status.setText(e.getMessage());
+        }
+    }
     private void expect(String response) { expected = response; deadline = System.nanoTime() + Duration.ofSeconds(10).toNanos(); }
     private void send(NetworkMessage message) {
         if (client == null || !client.send(message)) throw new IllegalStateException("전송 실패");
@@ -215,6 +232,11 @@ final class NetworkPlayView extends StackPane implements AutoCloseable {
                         .append(member.name()).append("    ").append(member.sessionWins()).append("승    ")
                         .append(member.ready() ? "준비 완료" : "대기 중").append('\n');
                 roster.setText(text.toString());
+                var messages = session.chatMessages();
+                if (!chatHistory.getItems().equals(messages)) {
+                    chatHistory.getItems().setAll(messages);
+                    chatHistory.scrollTo(messages.size() - 1);
+                }
             } else if (page == Page.GAME) {
                 var visible = session.visibleFrames();
                 if (!visible.isEmpty()) boards.render(visible.getFirst(), visible.subList(1, visible.size()), settings.colorBlindMode(), settings.graphical());
@@ -259,6 +281,7 @@ final class NetworkPlayView extends StackPane implements AutoCloseable {
         if (client != null) client.close(); client = null;
         if (session != null) session.disconnected(); session = null;
         password.clear(); status.setText(""); show(Page.CONNECT);
+        chatHistory.getItems().clear(); chatInput.clear();
     }
     @Override public void close() { if (closed) return; closed = true; timer.stop(); disconnect(); }
 }

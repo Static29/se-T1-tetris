@@ -116,6 +116,18 @@ class BattleViewsTest {
             fx(() -> { input(second.get(), "참가할 방 번호").setText("1"); button(second.get(), "참가").fire(); });
             awaitFx(() -> labels(first.get()).contains("플레이어1") && labels(second.get()).contains("플레이어0"));
             fx(() -> {
+                var input = input(first.get(), "채팅 메시지 (최대 200자)");
+                input.setText("안녕하세요"); input.fireEvent(new javafx.event.ActionEvent());
+                assertEquals("", input.getText());
+            });
+            awaitFx(() -> nodes(first.get(), ListView.class).stream().anyMatch(list -> list.getItems().toString().contains("플레이어0: 안녕하세요"))
+                    && nodes(second.get(), ListView.class).stream().anyMatch(list -> list.getItems().toString().contains("플레이어0: 안녕하세요")));
+            fx(() -> {
+                input(second.get(), "채팅 메시지 (최대 200자)").setText("반갑습니다");
+                button(second.get(), "전송").fire();
+            });
+            awaitFx(() -> nodes(first.get(), ListView.class).stream().anyMatch(list -> list.getItems().toString().contains("플레이어1: 반갑습니다")));
+            fx(() -> {
                 snapshot(first.get(), 1100, 950, "network-room");
                 button(first.get(), "준비 / 준비 취소").fire(); button(second.get(), "준비 / 준비 취소").fire();
             });
@@ -127,6 +139,11 @@ class BattleViewsTest {
             awaitFx(() -> labels(first.get()).contains("플레이어0 승리"));
             fx(() -> { snapshot(first.get(), 1100, 950, "network-result"); button(first.get(), "확인 · 방으로 돌아가기").fire(); });
             awaitFx(() -> labels(first.get()).contains("1승") && labels(second.get()).contains("네트워크 로비"));
+            fx(() -> {
+                input(first.get(), "채팅 메시지 (최대 200자)").setText("다음 판 준비");
+                button(first.get(), "전송").fire();
+            });
+            awaitFx(() -> nodes(first.get(), ListView.class).stream().anyMatch(list -> list.getItems().toString().contains("다음 판 준비")));
         } finally {
             fx(() -> { if (first.get() != null) first.get().close(); if (second.get() != null) second.get().close(); });
         }

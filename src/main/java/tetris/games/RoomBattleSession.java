@@ -8,6 +8,11 @@ import tetris.network.NetworkMessage;
 public final class RoomBattleSession {
     public record Member(String id, String name, boolean ready, int sessionWins) {}
     public record Standing(int rank, String name, Long score) {}
+    public record ChatMessage(String playerId, String name, String text) {
+        @Override public String toString() { return name + ": " + text; }
+    }
+    private final List<ChatMessage> chat = new ArrayList<>();
+    private boolean connectionClosed;
     private final GameSettings preferences;
     private final Consumer<NetworkMessage> output;
     private final Map<String, String> names = new LinkedHashMap<>();
@@ -42,7 +47,18 @@ public final class RoomBattleSession {
     public void toggleReady() { if (inRoom() && !running() && winner.isEmpty()) send("READY", Boolean.toString(!ready.getOrDefault(playerId, false))); }
     public void leave() { if (inRoom()) send("LEAVE_ROOM"); }
     public void dismissResult() { winner = ""; standings = List.of(); }
-    public void disconnected() { stopped = true; if (game != null) game.pause(); }
+    public void disconnected() { connectionClosed = true; stopped = true; chat.clear(); if (game != null) game.pause(); }
+
+    /** 방 대기 중에만 전송하며, 자기 메시지도 서버 응답을 받은 뒤 표시한다. */
+    public void sendChat(String input) {
+        if (!inRoom() || running() || connectionClosed || !winner.isEmpty()) throw new IllegalStateException("방 대기 중에만 채팅할 수 있습니다.");
+        String text = Objects.requireNonNull(input).strip();
+        if (text.isEmpty() || text.length() > 200 || text.codePoints().anyMatch(Character::isISOControl))
+            throw new IllegalArgumentException("채팅은 줄바꿈 없이 1~200자로 입력하세요.");
+        send("CHAT", text);
+        error = "";
+    }
+    public List<ChatMessage> chatMessages() { return List.copyOf(chat); }
 
     public void receive(NetworkMessage message) {
         var f = message.fields();
@@ -51,6 +67,12 @@ public final class RoomBattleSession {
             case "ROOM_JOINED" -> {
                 roomId = f.get(0); target = Integer.parseInt(f.get(1));
                 rules(f, 2); names.clear(); ready.clear(); frames.clear(); winner = ""; error = "";
+                chat.clear(); stopped = false; connectionClosed = false;
+            }
+            case "CHAT" -> {
+                if (f.size() != 4 || !inRoom() || !roomId.equals(f.get(0))) return;
+                chat.add(new ChatMessage(f.get(1), f.get(2), f.get(3)));
+                if (chat.size() > 100) chat.removeFirst();
             }
             case "ROOM_LOBBY" -> hostId = f.get(1);
             case "PLAYER_NAME" -> names.put(f.get(0), f.get(1));

@@ -11,6 +11,30 @@ import static org.junit.jupiter.api.Assertions.*;
 
 @Timeout(15)
 class RoomBattleSessionTest {
+    @Test void chatWaitsForServerEchoKeepsBoundedHistoryAndResetsOnLeaving() {
+        var output = new ArrayList<NetworkMessage>();
+        var session = new RoomBattleSession(GameSettings.DEFAULT, output::add);
+        assertThrows(IllegalStateException.class, () -> session.sendChat("hello"));
+        session.receive(NetworkMessage.of("ROOM_WELCOME", "a"));
+        session.receive(NetworkMessage.of("ROOM_JOINED", "1", "2", "DUEL", "0", "false", "NORMAL"));
+        session.sendChat(" hello ");
+        assertEquals(NetworkMessage.of("CHAT", "hello"), output.getLast());
+        assertTrue(session.chatMessages().isEmpty());
+        assertThrows(IllegalArgumentException.class, () -> session.sendChat(" "));
+        assertThrows(IllegalArgumentException.class, () -> session.sendChat("x".repeat(201)));
+        assertThrows(IllegalArgumentException.class, () -> session.sendChat("a\nb"));
+        session.receive(NetworkMessage.of("CHAT", "other-room", "b", "Bob", "ignored"));
+        assertTrue(session.chatMessages().isEmpty());
+        for (int n = 0; n < 105; n++) session.receive(NetworkMessage.of("CHAT", "1", "b", "Bob", "msg" + n));
+        assertEquals(100, session.chatMessages().size());
+        assertEquals("msg5", session.chatMessages().getFirst().text());
+        assertEquals("Bob: msg104", session.chatMessages().getLast().toString());
+        assertThrows(UnsupportedOperationException.class, () -> session.chatMessages().clear());
+        session.receive(NetworkMessage.of("ROOM_LEFT")); assertTrue(session.chatMessages().isEmpty());
+        session.receive(NetworkMessage.of("ROOM_JOINED", "2", "2", "DUEL", "0", "false", "NORMAL"));
+        session.sendChat("new room");
+        session.disconnected(); assertThrows(IllegalStateException.class, () -> session.sendChat("offline"));
+    }
     @Test void fourRealClientsStartEliminateResizeFinishAndRematch() throws Exception {
         try (var server = new DedicatedServer(InetAddress.getLoopbackAddress(), 0, ConnectionOptions.DEFAULT, true)) {
             var clients = new ArrayList<NetworkClient>(); var sessions = new ArrayList<RoomBattleSession>();
