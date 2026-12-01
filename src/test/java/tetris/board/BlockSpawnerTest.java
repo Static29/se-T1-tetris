@@ -68,20 +68,55 @@ class BlockSpawnerTest {
         assertNotSame(spawned, spawner.peekNext());
     }
 
-    @Test
-    void realSpawnCodeFollowsDifficultyProbabilityWithinFivePercent() {
-        // Req2: 실제 게임에서 블록을 생성하는 코드가 확률 테스트를 통과해야 한다.
-        PieceSelector selector = PieceSelector.withIWeight(PieceSelector.EASY_I_WEIGHT, new Random(SEED));
-        BlockSpawner spawner = spawner(selector, false);
-        int drawCount = 100_000;
+    // Req2: 실제 게임에서 블록을 생성하는 코드(BlockSpawner.spawn)가 난이도별 확률 테스트를 통과해야 한다.
+    // 난이도마다 테스트를 따로 두어, 어느 난이도가 실패했는지 테스트 이름으로 바로 보이게 한다.
+    private static final int SPAWN_COUNT = 100_000;
+    private static final double SPAWN_TOLERANCE = 0.05;
+
+    /** 해당 난이도의 I 가중치로 실제 생성 코드를 SPAWN_COUNT번 돌린 종류별 횟수. */
+    private static Map<TetrominoType, Integer> spawnCounts(int iWeight) {
+        BlockSpawner spawner = spawner(PieceSelector.withIWeight(iWeight, new Random(SEED)), false);
         Map<TetrominoType, Integer> counts = new EnumMap<>(TetrominoType.class);
-        for (int i = 0; i < drawCount; i++) {
+        for (int i = 0; i < SPAWN_COUNT; i++) {
             counts.merge(spawner.spawn().getType(), 1, Integer::sum);
         }
+        return counts;
+    }
+
+    /** I는 iProbability, 나머지 6종은 (1 - iProbability) / 6과 상대 오차 5% 이내. */
+    private static void assertSpawnDistribution(Map<TetrominoType, Integer> counts, double iProbability) {
+        double otherProbability = (1 - iProbability) / 6;
         for (TetrominoType type : TetrominoType.values()) {
-            double expected = selector.getProbability(type) * drawCount;
-            assertEquals(expected, counts.get(type), expected * 0.05, type.name());
+            double expected = (type == TetrominoType.I ? iProbability : otherProbability) * SPAWN_COUNT;
+            int actual = counts.getOrDefault(type, 0);
+            assertEquals(expected, actual, expected * SPAWN_TOLERANCE,
+                    type + " 기대 " + Math.round(expected) + "번, 실제 " + actual + "번");
         }
+    }
+
+    @Test
+    void easySpawnMakesIPieceTwentyPercentMoreOften() {
+        // Easy: I 12, 나머지 6종 10씩 → I 12/72 = 16.7% (Normal 14.3%의 1.2배)
+        assertEquals(12, PieceSelector.EASY_I_WEIGHT);
+        Map<TetrominoType, Integer> counts = spawnCounts(PieceSelector.EASY_I_WEIGHT);
+        assertSpawnDistribution(counts, 12.0 / 72);
+        assertTrue(counts.get(TetrominoType.I) > counts.get(TetrominoType.T), "Easy는 I가 다른 블록보다 많이 나옴");
+    }
+
+    @Test
+    void normalSpawnMakesEveryPieceEqually() {
+        // Normal: 7종 모두 10 → 각 1/7 = 14.3%
+        assertEquals(10, PieceSelector.NORMAL_I_WEIGHT);
+        assertSpawnDistribution(spawnCounts(PieceSelector.NORMAL_I_WEIGHT), 1.0 / 7);
+    }
+
+    @Test
+    void hardSpawnMakesIPieceTwentyPercentLessOften() {
+        // Hard: I 8, 나머지 6종 10씩 → I 8/68 = 11.8% (Normal 14.3%의 0.8배)
+        assertEquals(8, PieceSelector.HARD_I_WEIGHT);
+        Map<TetrominoType, Integer> counts = spawnCounts(PieceSelector.HARD_I_WEIGHT);
+        assertSpawnDistribution(counts, 8.0 / 68);
+        assertTrue(counts.get(TetrominoType.I) < counts.get(TetrominoType.T), "Hard는 I가 다른 블록보다 적게 나옴");
     }
 
     @Test
